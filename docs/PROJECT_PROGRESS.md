@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-10
-**Current Phase**: Phase 0 — Architecture and Project Planning
-**Current Subtask**: Task 0.2 — System Architecture, Tech Stack, Roadmap & ER Diagrams
+**Current Phase**: Phase 0 — Architecture and Project Planning (Completed — Awaiting Phase 1 Approval)
+**Current Subtask**: Task 0.3 — Initial Architecture Decision Records (Completed)
 
 ---
 
@@ -10,8 +10,8 @@
 
 | Phase | Name | Status |
 | :---: | :--- | :--- |
-| **0** | Architecture and Project Planning | In Progress |
-| **1** | Project Foundation and Infrastructure | Pending Approval |
+| **0** | Architecture and Project Planning | Completed |
+| **1** | Project Foundation and Infrastructure | Ready for Approval |
 | **2** | Authentication and Authorization | Pending |
 | **3** | Event and Venue Management | Pending |
 | **4** | Seat Inventory Management | Pending |
@@ -42,9 +42,21 @@
   - Created `docs/DEVELOPMENT_ROADMAP.md` detailing deliverables and exit gates for Phases 0–12.
   - Created `docs/diagrams/architecture-and-er.md` with Mermaid High-Level System Architecture and 13-entity Database ER diagrams.
 
+- **[Phase 0 — Task 0.3]**
+  - Created `docs/decisions/README.md` and ADRs `001` through `006` covering modular monolith, PostgreSQL ACID + double-booking prevention, Redis boundaries, RabbitMQ + transactional outbox, idempotency & late-payment recovery, and horizontal scaling & consistency trade-offs.
+
 ## Pending Tasks (Phase 0)
 
-- **[Phase 0 — Task 0.3]** Create initial Architecture Decision Records (ADRs) in `docs/decisions/` covering PostgreSQL, Redis, RabbitMQ, Modular Monolith, Double-Booking Prevention, and Idempotency/Payment Recovery.
+- None — Phase 0 deliverables are complete.
+
+## Pending Tasks (Phase 1 — Awaiting Explicit Approval)
+
+- **[Phase 1 — Task 1.1]** Initialize pnpm monorepo (`pnpm-workspace.yaml`, root `package.json`), shared TypeScript/ESLint/Prettier config (`packages/config`), and `packages/shared-types`.
+- **[Phase 1 — Task 1.2]** Set up Docker Compose (PostgreSQL 16, Redis 7, RabbitMQ 3.13) + `.env.example` + health checks.
+- **[Phase 1 — Task 1.3]** Initialize Express + TypeScript backend (`apps/api`) with Pino logging, request IDs, Zod env validation, error handler, and `/health` + `/ready`.
+- **[Phase 1 — Task 1.4]** Configure Prisma ORM (`prisma/schema.prisma`), run initial migration, and verify DB/Redis/RabbitMQ connectivity.
+- **[Phase 1 — Task 1.5]** Initialize Next.js App Router + Tailwind frontend (`apps/web`) and verify backend health integration.
+- **[Phase 1 — Task 1.6]** Finalize root scripts, `README.md`, and Phase 1 end-to-end verification.
 
 ---
 
@@ -65,4 +77,4 @@
 
 ## Next Recommended Task
 
-- **Phase 0 — Task 0.3**: Write initial Architecture Decision Records (ADRs) in `docs/decisions/` to complete Phase 0 planning before moving to Phase 1.
+- **Phase 1 — Task 1.1**: Upon user approval to begin Phase 1, initialize the pnpm monorepo, shared TypeScript/ESLint/Prettier configuration (`packages/config`), and `packages/shared-types`.

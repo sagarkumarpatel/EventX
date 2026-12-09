@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 0 — Architecture and Project Planning
-**Current Subtask**: Task 0.1 — Git Initialization, `.gitignore`, Project Overview & Requirements
+**Current Subtask**: Task 0.2 — System Architecture, Tech Stack, Roadmap & ER Diagrams
 
 ---
 
@@ -36,9 +36,14 @@
 
 ---
 
+- **[Phase 0 — Task 0.2]**
+  - Created `docs/ARCHITECTURE.md` defining modular monolith boundaries, layering, concurrency/deadlock prevention, payment safety, and transactional outbox flow.
+  - Created `docs/TECH_STACK.md` documenting frontend, backend, database/messaging, and testing/observability choices.
+  - Created `docs/DEVELOPMENT_ROADMAP.md` detailing deliverables and exit gates for Phases 0–12.
+  - Created `docs/diagrams/architecture-and-er.md` with Mermaid High-Level System Architecture and 13-entity Database ER diagrams.
+
 ## Pending Tasks (Phase 0)
 
-- **[Phase 0 — Task 0.2]** Create `docs/ARCHITECTURE.md`, `docs/TECH_STACK.md`, `docs/DEVELOPMENT_ROADMAP.md`, and `docs/diagrams/architecture-and-er.md` (High-Level Architecture + Database ER diagrams).
 - **[Phase 0 — Task 0.3]** Create initial Architecture Decision Records (ADRs) in `docs/decisions/` covering PostgreSQL, Redis, RabbitMQ, Modular Monolith, Double-Booking Prevention, and Idempotency/Payment Recovery.
 
 ---
@@ -60,4 +65,4 @@
 
 ## Next Recommended Task
 
-- **Phase 0 — Task 0.2**: Write `docs/ARCHITECTURE.md`, `docs/TECH_STACK.md`, `docs/DEVELOPMENT_ROADMAP.md`, and the initial High-Level Architecture & Database ER diagrams in `docs/diagrams/`.
+- **Phase 0 — Task 0.3**: Write initial Architecture Decision Records (ADRs) in `docs/decisions/` to complete Phase 0 planning before moving to Phase 1.

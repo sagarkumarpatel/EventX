@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-10
-**Current Phase**: Phase 1 — Project Foundation and Infrastructure (Code Complete; Live PostgreSQL Migration Pending)
-**Current Subtask**: Task 1.6 — Root Documentation, Scripts & Live Smoke Verification (Completed with PostgreSQL Caveat)
+**Current Phase**: Phase 1 — Project Foundation and Infrastructure (Completed)
+**Current Subtask**: Phase 1 PostgreSQL Gate & Live Readiness Verification (Completed)
 
 ---
 
@@ -11,8 +11,8 @@
 | Phase | Name | Status |
 | :---: | :--- | :--- |
 | **0** | Architecture and Project Planning | Completed |
-| **1** | Project Foundation and Infrastructure | In Progress |
-| **2** | Authentication and Authorization | Pending |
+| **1** | Project Foundation and Infrastructure | Completed |
+| **2** | Authentication and Authorization | Ready for Approval |
 | **3** | Event and Venue Management | Pending |
 | **4** | Seat Inventory Management | Pending |
 | **5** | Booking and Reservation Engine | Pending |
@@ -75,9 +75,10 @@
 - **[Phase 1 — Task 1.6]**
   - Created root `README.md` and directory scaffolds (`infrastructure/nginx/README.md`, `infrastructure/monitoring/README.md`, `docs/api/README.md`, `docs/architecture/README.md`, `tests/integration/README.md`, `tests/load/README.md`).
   - Added convenience scripts in `package.json` (`dev:api`, `dev:web`, `infra:up`, `infra:down`, `infra:ps`).
-  - Started `eventx-redis` (`redis:7-alpine`) and `eventx-rabbitmq` (`rabbitmq:3.13-management-alpine`) in Docker; both passed container health checks.
-  - Ran full workspace verification (`pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test`: `14/14` passing across `5` files) and live HTTP smoke checks (`GET /health` -> `200`, `GET /ready` -> `503` reporting `redis: up`, `rabbitmq: up`, `postgres: down`, `GET http://localhost:3000/` -> `200`).
-  - Remaining Phase 1 gate: configure PostgreSQL (either local Windows `postgresql-x64-18` on `5432` or Docker `postgres:16-alpine` on `5433`) and run `pnpm db:migrate -- --name init`.
+  - Configured Docker PostgreSQL host port `5433` (avoiding collision with local `postgresql-x64-18` on `5432`) in `docker-compose.yml`, `.env.example`, `.env`, and `infrastructure/docker/README.md`.
+  - Verified all 3 Docker containers (`eventx-postgres`, `eventx-redis`, `eventx-rabbitmq`) running and `healthy`.
+  - Applied initial Prisma migration `20261210062412_init` (`prisma/migrations/20261210062412_init/migration.sql`).
+  - Verified live HTTP smoke checks: `GET /health` -> `200`, `GET /ready` -> `200 OK` (`postgres: up`, `redis: up`, `rabbitmq: up`), and `GET http://localhost:3000/` -> `200`.
 
 ## Pending Tasks (Phase 0)
 
@@ -85,8 +86,11 @@
 
 ## Pending Tasks (Phase 1)
 
-- **[Phase 1 — Live PostgreSQL Gate]** Resolve PostgreSQL connectivity (use local `postgresql-x64-18` with an `eventx` DB/user in `.env`, or set `POSTGRES_PORT=5433` in `.env` and finish pulling `postgres:16-alpine`), run `pnpm db:migrate -- --name init`, and confirm `GET /ready` returns `200 OK` with `postgres: "up"`.
-- **[Phase 2]** Authentication and Authorization (pending Phase 1 closure & explicit approval).
+- None — Phase 1 deliverables and live verification gates are complete.
+
+## Pending Tasks (Phase 2 — Awaiting Explicit Approval)
+
+- **[Phase 2]** Authentication and Authorization (registration, login, logout, Argon2/bcrypt, JWT + rotating hashed refresh tokens, RBAC, profile management, rate limiting).
 
 ---
 
@@ -101,10 +105,10 @@
 
 ## Failed Tests / Known Bugs
 
-- **PostgreSQL container image pull stalled & port 5432 in use**: Local Windows service `postgresql-x64-18` already occupies port `5432`, and pulling `postgres:16-alpine` (~85 MB layer on ~46 KiB/s network) stalled before completing. Because of this, `prisma migrate dev --name init` has not yet been applied to a live database (`GET /ready` accurately reports `postgres: "down"` while `redis: "up"` and `rabbitmq: "up"`).
+- None. (Docker PostgreSQL maps host port `5433` -> container `5432` to coexist cleanly with local `postgresql-x64-18` on `5432`.)
 
 ---
 
 ## Next Recommended Task
 
-- **Complete Phase 1 PostgreSQL Gate**: Point `.env` `DATABASE_URL` to a ready PostgreSQL instance (local `eventx` DB on `5432` or Docker `postgres:16-alpine` on `5433`), run `pnpm db:migrate -- --name init`, verify `GET /ready` returns `200 OK`, and then approve starting **Phase 2 (Authentication & Authorization)**.
+- **Phase 2 — Task 2.1**: Upon user approval to begin Phase 2, plan and implement the `auth` & `users` schema migration (`refresh_tokens`) and password/token security primitives.

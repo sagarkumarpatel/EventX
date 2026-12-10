@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eventx_local_dev_pw}
       POSTGRES_DB: ${POSTGRES_DB:-eventx}
     ports:
-      - '${POSTGRES_PORT:-5432}:5432'
+      - '${POSTGRES_PORT:-5433}:5432'
     volumes:
       - eventx_postgres_data:/var/lib/postgresql/data
     networks:

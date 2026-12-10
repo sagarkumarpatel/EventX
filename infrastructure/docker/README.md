@@ -6,7 +6,7 @@ This directory houses Docker, Nginx (Phase 9/12), and Prometheus/Grafana monitor
 
 | Service | Image | Ports | Health Check |
 | :--- | :--- | :--- | :--- |
-| PostgreSQL 16 | `postgres:16-alpine` | `5432` | `pg_isready` |
+| PostgreSQL 16 | `postgres:16-alpine` | `5433` (host) -> `5432` (container) | `pg_isready` |
 | Redis 7 | `redis:7-alpine` | `6379` | `redis-cli ping` |
 | RabbitMQ 3.13 | `rabbitmq:3.13-management-alpine` | `5672` (AMQP), `15672` (UI) | `rabbitmq-diagnostics -q ping` |
 

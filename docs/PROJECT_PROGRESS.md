@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 5 — Booking and Reservation Engine (In Progress)
-**Current Subtask**: Task 5.2 — Bookings Module, Row Locking, Idempotency & Redis Hold Tracking (Completed)
+**Current Subtask**: Task 5.3 — Reservation Expiry Worker & Concurrency Integration Tests (Completed)
 
 ---
 
@@ -178,6 +178,11 @@
   - Implemented `GET /api/v1/bookings`, `GET /api/v1/bookings/:id` (owner/admin authorization), and `POST /api/v1/bookings/:id/cancel` releasing `HELD -> AVAILABLE`.
   - Configured `singleFork: true` in `apps/api/vitest.config.ts` and added PostgreSQL integration tests in `booking.test.ts` (`55/55` workspace tests passing across `17` files).
 
+- **[Phase 5 — Task 5.3]**
+  - Added `expireStaleBookingsBatch` in `booking.repository.ts` using PostgreSQL `FOR UPDATE SKIP LOCKED` + deterministic seat locking (`ORDER BY id ASC FOR UPDATE`) to release expired `PENDING_PAYMENT` holds (`HELD -> AVAILABLE`) without touching `CONFIRMED`/`BOOKED` records.
+  - Created `apps/api/src/modules/bookings/booking-expiry.worker.ts` (`BookingExpiryWorker`) and wired `start()` / `await stop()` cleanly into `apps/api/src/server.ts` graceful shutdown.
+  - Expanded `booking.test.ts` (`7` integration tests total) proving 10-user single-seat race (`1` `201` + `9` `409`), deadlock-free overlapping opposite-order multi-seat reservations, 5-way parallel identical `Idempotency-Key` serialization, and stale-job-safe hold expiration (`59/59` workspace tests passing across `17` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -200,7 +205,6 @@
 
 ## Pending Tasks (Phase 5)
 
-- **[Phase 5 — Task 5.3]** Implement `booking-expiry.worker.ts` (`FOR UPDATE SKIP LOCKED`) + concurrency, idempotency, and stale-expiry PostgreSQL tests.
 - **[Phase 5 — Task 5.4]** Implement frontend checkout hold CTA, countdown view (`/bookings/[id]`), and booking history (`/bookings`).
 - **[Phase 5 — Task 5.5]** Add `docs/api/bookings.md`, `docs/diagrams/booking-flow.md`, live build/smoke verification, and close Phase 5.
 
@@ -223,4 +227,4 @@
 
 ## Next Recommended Task
 
-- **Phase 5 — Task 5.3**: Implement `booking-expiry.worker.ts` (`FOR UPDATE SKIP LOCKED` sweep with graceful shutdown in `server.ts`) and expand `booking.test.ts` with high-concurrency seat contention, deadlock-free multi-seat overlap, and stale expiry safety tests.
+- **Phase 5 — Task 5.4**: Implement the customer reservation flow in `apps/web`: **"Reserve Selected Seats"** action with client `Idempotency-Key` on `/events/[slug]`, live countdown & cancellation view at `/bookings/[id]`, customer booking history at `/bookings`, navigation link in `navbar.tsx`, and Vitest helper tests.

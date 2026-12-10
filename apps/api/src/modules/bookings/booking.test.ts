@@ -8,12 +8,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../app';
 import type { AppEnv } from '../../config/env';
 import {
+  BookingStatus as PrismaBookingStatus,
   SeatStatus as PrismaSeatStatus,
   UserRole as PrismaUserRole,
   type PrismaClient,
 } from '../../generated/prisma';
 import { createPrismaClient } from '../../infrastructure/prisma';
 import type { RedisRateLimitClient } from '../../middleware/rate-limit';
+import { BookingExpiryWorker } from './booking-expiry.worker';
+import { BookingRepository } from './booking.repository';
 import type { RedisHoldTracker } from './booking.types';
 
 function resolveTestDatabaseUrl(): string {
@@ -350,5 +353,200 @@ describe('Booking and Reservation module integration (PostgreSQL)', () => {
 
     expect(resilientCreate.status).toBe(201);
     createdBookingIds.push(resilientCreate.body.data.id as string);
+  });
+
+  it('prevents double booking when 10 concurrent users race for the same seat', async () => {
+    const { app, eventId, vipSeats } = await setupPublishedEventWithSeats();
+    const targetSeatId = vipSeats[0]!.id;
+
+    const customers = await Promise.all(
+      Array.from({ length: 10 }, () => createAccountWithRole(PrismaUserRole.CUSTOMER, app)),
+    );
+
+    const responses = await Promise.all(
+      customers.map((customer) =>
+        request(app)
+          .post('/api/v1/bookings')
+          .set('Authorization', `Bearer ${customer.token}`)
+          .set('Idempotency-Key', `race-${crypto.randomUUID()}`)
+          .send({ eventId, seatIds: [targetSeatId] }),
+      ),
+    );
+
+    const statuses = responses.map((r) => r.status).sort((a, b) => a - b);
+    expect(statuses.filter((s) => s === 201)).toHaveLength(1);
+    expect(statuses.filter((s) => s === 409)).toHaveLength(9);
+
+    const winner = responses.find((r) => r.status === 201)!;
+    createdBookingIds.push(winner.body.data.id as string);
+
+    const activeBookingItems = await prisma.bookingItem.count({
+      where: { eventSeatId: targetSeatId },
+    });
+    expect(activeBookingItems).toBe(1);
+  });
+
+  it('handles overlapping multi-seat reservations in opposite orders without deadlocks', async () => {
+    const { app, eventId, vipSeats, standardSeats } = await setupPublishedEventWithSeats();
+    const vip1 = vipSeats[0]!.id;
+    const std1 = standardSeats[0]!.id;
+    const std2 = standardSeats[1]!.id;
+
+    const [c1, c2, c3] = await Promise.all([
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+    ]);
+
+    const [r1, r2, r3] = await Promise.all([
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${c1.token}`)
+        .set('Idempotency-Key', `overlap-1-${crypto.randomUUID()}`)
+        .send({ eventId, seatIds: [vip1, std1] }),
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${c2.token}`)
+        .set('Idempotency-Key', `overlap-2-${crypto.randomUUID()}`)
+        .send({ eventId, seatIds: [std1, vip1] }),
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${c3.token}`)
+        .set('Idempotency-Key', `overlap-3-${crypto.randomUUID()}`)
+        .send({ eventId, seatIds: [std1, std2] }),
+    ]);
+
+    const all = [r1, r2, r3];
+    expect(all.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(all.filter((r) => r.status === 409)).toHaveLength(2);
+
+    const winnerId = all.find((r) => r.status === 201)!.body.data.id as string;
+    createdBookingIds.push(winnerId);
+  });
+
+  it('serializes parallel retries with the exact same Idempotency-Key cleanly', async () => {
+    const { app, eventId, vipSeats } = await setupPublishedEventWithSeats();
+    const customer = await createAccountWithRole(PrismaUserRole.CUSTOMER, app);
+    const sharedKey = `parallel-idem-${crypto.randomUUID()}`;
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        request(app)
+          .post('/api/v1/bookings')
+          .set('Authorization', `Bearer ${customer.token}`)
+          .set('Idempotency-Key', sharedKey)
+          .send({ eventId, seatIds: [vipSeats[0]!.id] }),
+      ),
+    );
+
+    expect(responses.every((r) => r.status === 201)).toBe(true);
+    const uniqueBookingIds = new Set(responses.map((r) => r.body.data.id as string));
+    expect(uniqueBookingIds.size).toBe(1);
+
+    const bookingId = Array.from(uniqueBookingIds)[0]!;
+    createdBookingIds.push(bookingId);
+
+    const itemCount = await prisma.bookingItem.count({ where: { bookingId } });
+    expect(itemCount).toBe(1);
+  });
+
+  it('expires abandoned holds cleanly while leaving CONFIRMED/BOOKED and active holds untouched', async () => {
+    const deletedRedisKeys: string[] = [];
+    const trackingRedis: RedisHoldTracker = {
+      status: 'ready',
+      del: async (...keys: string[]) => {
+        deletedRedisKeys.push(...keys);
+        return keys.length;
+      },
+    };
+
+    const { app, eventId, vipSeats, standardSeats } = await setupPublishedEventWithSeats();
+    const [custExpired, custConfirmed, custActive] = await Promise.all([
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+    ]);
+
+    const seatExpired = vipSeats[0]!.id;
+    const seatConfirmed = vipSeats[1]!.id;
+    const seatActive = standardSeats[0]!.id;
+
+    const [bExpRes, bConfRes, bActRes] = await Promise.all([
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${custExpired.token}`)
+        .set('Idempotency-Key', `exp-1-${crypto.randomUUID()}`)
+        .send({ eventId, seatIds: [seatExpired] }),
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${custConfirmed.token}`)
+        .set('Idempotency-Key', `exp-2-${crypto.randomUUID()}`)
+        .send({ eventId, seatIds: [seatConfirmed] }),
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${custActive.token}`)
+        .set('Idempotency-Key', `exp-3-${crypto.randomUUID()}`)
+        .send({ eventId, seatIds: [seatActive] }),
+    ]);
+
+    const expiredBookingId = bExpRes.body.data.id as string;
+    const confirmedBookingId = bConfRes.body.data.id as string;
+    const activeBookingId = bActRes.body.data.id as string;
+    createdBookingIds.push(expiredBookingId, confirmedBookingId, activeBookingId);
+
+    const pastDate = new Date(Date.now() - 5 * 60 * 1000);
+
+    // 1. Simulate expired PENDING_PAYMENT booking
+    await prisma.booking.update({
+      where: { id: expiredBookingId },
+      data: { expiresAt: pastDate },
+    });
+
+    // 2. Simulate booking confirmed just before stale expiry timestamp triggers
+    await prisma.booking.update({
+      where: { id: confirmedBookingId },
+      data: {
+        status: PrismaBookingStatus.CONFIRMED,
+        confirmedAt: new Date(),
+        expiresAt: pastDate,
+      },
+    });
+    await prisma.eventSeat.update({
+      where: { id: seatConfirmed },
+      data: { status: PrismaSeatStatus.BOOKED },
+    });
+
+    const repo = new BookingRepository(prisma);
+    const worker = new BookingExpiryWorker(
+      repo,
+      { sweepIntervalMs: 1000, batchSize: 10 },
+      trackingRedis,
+    );
+
+    const sweptCount = await worker.runOnce();
+    expect(sweptCount).toBe(1);
+    expect(deletedRedisKeys).toEqual([`hold:booking:${expiredBookingId}`]);
+
+    const [bExpAfter, bConfAfter, bActAfter] = await Promise.all([
+      prisma.booking.findUniqueOrThrow({ where: { id: expiredBookingId } }),
+      prisma.booking.findUniqueOrThrow({ where: { id: confirmedBookingId } }),
+      prisma.booking.findUniqueOrThrow({ where: { id: activeBookingId } }),
+    ]);
+    expect(bExpAfter.status).toBe(PrismaBookingStatus.EXPIRED);
+    expect(bConfAfter.status).toBe(PrismaBookingStatus.CONFIRMED);
+    expect(bActAfter.status).toBe(PrismaBookingStatus.PENDING_PAYMENT);
+
+    const [sExpAfter, sConfAfter, sActAfter] = await Promise.all([
+      prisma.eventSeat.findUniqueOrThrow({ where: { id: seatExpired } }),
+      prisma.eventSeat.findUniqueOrThrow({ where: { id: seatConfirmed } }),
+      prisma.eventSeat.findUniqueOrThrow({ where: { id: seatActive } }),
+    ]);
+    expect(sExpAfter.status).toBe(PrismaSeatStatus.AVAILABLE);
+    expect(sExpAfter.heldByBookingId).toBeNull();
+    expect(sExpAfter.holdExpiresAt).toBeNull();
+
+    expect(sConfAfter.status).toBe(PrismaSeatStatus.BOOKED);
+    expect(sActAfter.status).toBe(PrismaSeatStatus.HELD);
+    expect(sActAfter.heldByBookingId).toBe(activeBookingId);
   });
 });

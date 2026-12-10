@@ -3,6 +3,8 @@ import { getEnv } from './config/env';
 import { createPrismaClient } from './infrastructure/prisma';
 import { createInfrastructureReadinessProbes } from './infrastructure/readiness';
 import { createRedisClient } from './infrastructure/redis';
+import { BookingExpiryWorker } from './modules/bookings/booking-expiry.worker';
+import { BookingRepository } from './modules/bookings/booking.repository';
 import { createLogger } from './shared/logger';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -22,8 +24,17 @@ function bootstrap(): void {
 
   const app = createApp({ env, logger, readinessProbes, prisma, redis });
 
+  const bookingRepo = new BookingRepository(prisma);
+  const bookingExpiryWorker = new BookingExpiryWorker(
+    bookingRepo,
+    { sweepIntervalMs: env.HOLD_EXPIRY_SWEEP_INTERVAL_MS },
+    redis,
+    logger,
+  );
+
   const server = app.listen(env.API_PORT, () => {
     logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, 'EventX API server started');
+    bookingExpiryWorker.start();
   });
 
   const shutdown = (signal: string): void => {
@@ -42,6 +53,7 @@ function bootstrap(): void {
       }
 
       try {
+        await bookingExpiryWorker.stop();
         await Promise.allSettled([
           prisma.$disconnect(),
           redis.status !== 'wait' ? redis.quit() : Promise.resolve('OK'),

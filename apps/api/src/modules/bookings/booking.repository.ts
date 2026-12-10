@@ -297,4 +297,63 @@ export class BookingRepository {
       });
     });
   }
+
+  public async expireStaleBookingsBatch(batchSize = 50): Promise<string[]> {
+    const safeLimit = Math.max(1, Math.min(batchSize, 500));
+
+    return this.prisma.$transaction(async (tx) => {
+      const staleBookings = await tx.$queryRaw<LockedIdRow[]>`
+        SELECT id
+        FROM bookings
+        WHERE status = 'PENDING_PAYMENT'::"BookingStatus"
+          AND expires_at <= NOW()
+        ORDER BY expires_at ASC
+        LIMIT ${safeLimit}
+        FOR UPDATE SKIP LOCKED
+      `;
+
+      if (staleBookings.length === 0) {
+        return [];
+      }
+
+      const staleIds = staleBookings.map((row) => row.id);
+
+      const lockedSeats = await tx.$queryRaw<LockedIdRow[]>`
+        SELECT id
+        FROM event_seats
+        WHERE held_by_booking_id = ANY(${staleIds}::uuid[])
+          AND status = 'HELD'::"SeatStatus"
+        ORDER BY id ASC
+        FOR UPDATE
+      `;
+
+      if (lockedSeats.length > 0) {
+        await tx.eventSeat.updateMany({
+          where: {
+            id: { in: lockedSeats.map((s) => s.id) },
+            heldByBookingId: { in: staleIds },
+            status: PrismaSeatStatus.HELD,
+          },
+          data: {
+            status: PrismaSeatStatus.AVAILABLE,
+            heldByBookingId: null,
+            holdExpiresAt: null,
+            version: { increment: 1 },
+          },
+        });
+      }
+
+      await tx.booking.updateMany({
+        where: {
+          id: { in: staleIds },
+          status: PrismaBookingStatus.PENDING_PAYMENT,
+        },
+        data: {
+          status: PrismaBookingStatus.EXPIRED,
+        },
+      });
+
+      return staleIds;
+    });
+  }
 }

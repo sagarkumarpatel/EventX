@@ -17,6 +17,15 @@ const venueSummarySelect = {
 
 const uuidSchema = z.string().uuid();
 
+export interface LockedEventRow {
+  id: string;
+  organizer_id: string;
+  venue_id: string;
+  status: PrismaEventStatus;
+  starts_at: Date;
+  ends_at: Date;
+}
+
 export class EventRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -122,6 +131,35 @@ export class EventRepository {
       include: {
         venue: { select: venueSummarySelect },
       },
+    });
+  }
+
+  public async runPublishTransaction(
+    eventId: string,
+    onLocked: (tx: Prisma.TransactionClient, locked: LockedEventRow) => Promise<void>,
+  ): Promise<EventRecord | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<LockedEventRow[]>`
+        SELECT id, organizer_id, venue_id, status, starts_at, ends_at
+        FROM events
+        WHERE id = ${eventId}::uuid
+        FOR UPDATE
+      `;
+
+      const locked = rows[0];
+      if (!locked) {
+        return null;
+      }
+
+      await onLocked(tx, locked);
+
+      return tx.event.update({
+        where: { id: eventId },
+        data: { status: PrismaEventStatus.PUBLISHED },
+        include: {
+          venue: { select: venueSummarySelect },
+        },
+      });
     });
   }
 

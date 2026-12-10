@@ -185,10 +185,17 @@ describe('Events Lifecycle & Discovery integration (PostgreSQL)', () => {
       .set('Authorization', `Bearer ${org2.token}`);
     expect(forbiddenPublish.status).toBe(403);
 
-    // Owner publishes cleanly
-    const publishRes = await request(app)
+    // Publish without pricing fails cleanly
+    const failNoPricing = await request(app)
       .post(`/api/v1/events/${eventId}/publish`)
       .set('Authorization', `Bearer ${org1.token}`);
+    expect(failNoPricing.status).toBe(400);
+
+    // Owner publishes cleanly with backend pricing
+    const publishRes = await request(app)
+      .post(`/api/v1/events/${eventId}/publish`)
+      .set('Authorization', `Bearer ${org1.token}`)
+      .send({ defaultPriceMinor: 5000, currency: 'USD' });
     expect(publishRes.status).toBe(200);
     expect(publishRes.body.data.status).toBe('PUBLISHED');
 
@@ -266,10 +273,12 @@ describe('Events Lifecycle & Discovery integration (PostgreSQL)', () => {
 
     await request(app)
       .post(`/api/v1/events/${e1.body.data.id}/publish`)
-      .set('Authorization', `Bearer ${org.token}`);
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({ defaultPriceMinor: 2500, currency: 'USD' });
     await request(app)
       .post(`/api/v1/events/${e2.body.data.id}/publish`)
-      .set('Authorization', `Bearer ${org.token}`);
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({ defaultPriceMinor: 3500, currency: 'USD' });
 
     // Filter by search keyword
     const searchRes = await request(app).get(`/api/v1/events?q=${uniqueTag}&page=1&limit=1`);

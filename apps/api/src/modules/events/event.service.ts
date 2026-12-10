@@ -2,6 +2,8 @@ import { UserRole, type EventDto, type PaginationMeta } from '@eventx/shared-typ
 import { EventStatus as PrismaEventStatus } from '../../generated/prisma';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../shared/errors';
 import type { AuthenticatedUser } from '../../types/express';
+import type { PublishPricingOptions } from '../inventory/inventory.schema';
+import type { InventoryService } from '../inventory/inventory.service';
 import type { EventRepository } from './event.repository';
 import type {
   CreateEventInput,
@@ -12,7 +14,10 @@ import type {
 import { generateEventSlug, toEventDto } from './event.types';
 
 export class EventService {
-  constructor(private readonly eventRepo: EventRepository) {}
+  constructor(
+    private readonly eventRepo: EventRepository,
+    private readonly inventoryService?: InventoryService,
+  ) {}
 
   private assertCanManageEvent(organizerId: string, actor: AuthenticatedUser): void {
     if (actor.role === UserRole.ADMIN || organizerId === actor.id) {
@@ -94,34 +99,46 @@ export class EventService {
     return toEventDto(updated);
   }
 
-  public async publishEvent(actor: AuthenticatedUser, eventId: string): Promise<EventDto> {
-    const existing = await this.eventRepo.findById(eventId);
-    if (!existing) {
+  public async publishEvent(
+    actor: AuthenticatedUser,
+    eventId: string,
+    pricingOptions?: PublishPricingOptions,
+  ): Promise<EventDto> {
+    const published = await this.eventRepo.runPublishTransaction(eventId, async (tx, locked) => {
+      this.assertCanManageEvent(locked.organizer_id, actor);
+
+      if (locked.status !== PrismaEventStatus.DRAFT) {
+        throw new BadRequestError(`Only DRAFT events can be published (current: ${locked.status})`);
+      }
+
+      const now = new Date();
+      if (locked.starts_at <= now) {
+        throw new BadRequestError('Cannot publish an event whose start time is in the past');
+      }
+      if (locked.ends_at <= locked.starts_at) {
+        throw new BadRequestError('Event end time must be after start time');
+      }
+
+      if (this.inventoryService) {
+        await this.inventoryService.initializeForEventTx(tx, {
+          eventId: locked.id,
+          venueId: locked.venue_id,
+          pricingOptions,
+        });
+      } else {
+        const seatCount = await tx.venueSeat.count({ where: { venueId: locked.venue_id } });
+        if (seatCount < 1) {
+          throw new BadRequestError(
+            'Venue must have at least one configured seat before publishing the event',
+          );
+        }
+      }
+    });
+
+    if (!published) {
       throw new NotFoundError('Event not found');
     }
 
-    this.assertCanManageEvent(existing.organizerId, actor);
-
-    if (existing.status !== PrismaEventStatus.DRAFT) {
-      throw new BadRequestError(`Only DRAFT events can be published (current: ${existing.status})`);
-    }
-
-    const now = new Date();
-    if (existing.startsAt <= now) {
-      throw new BadRequestError('Cannot publish an event whose start time is in the past');
-    }
-    if (existing.endsAt <= existing.startsAt) {
-      throw new BadRequestError('Event end time must be after start time');
-    }
-
-    const venue = await this.eventRepo.findVenueWithSeatCount(existing.venueId);
-    if (!venue || venue.seatCount < 1) {
-      throw new BadRequestError(
-        'Venue must have at least one configured seat before publishing the event',
-      );
-    }
-
-    const published = await this.eventRepo.updateStatus(eventId, PrismaEventStatus.PUBLISHED);
     return toEventDto(published);
   }
 

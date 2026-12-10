@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { UnauthorizedError } from '../../shared/errors';
 import { sendSuccess } from '../../shared/response';
+import { publishPricingOptionsSchema } from '../inventory/inventory.schema';
 import {
   createEventSchema,
   eventIdOrSlugParamSchema,
@@ -93,7 +94,13 @@ export class EventController {
         throw new UnauthorizedError();
       }
       const { id } = eventIdParamSchema.parse(req.params);
-      const event = await this.eventService.publishEvent(req.user, id);
+      const hasBody =
+        req.body !== undefined &&
+        req.body !== null &&
+        typeof req.body === 'object' &&
+        Object.keys(req.body as Record<string, unknown>).length > 0;
+      const pricingOptions = hasBody ? publishPricingOptionsSchema.parse(req.body) : undefined;
+      const event = await this.eventService.publishEvent(req.user, id, pricingOptions);
       sendSuccess(res, event, 200);
     } catch (error) {
       next(error);

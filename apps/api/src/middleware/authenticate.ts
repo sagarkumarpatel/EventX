@@ -40,3 +40,24 @@ export function createAuthenticateMiddleware(jwtSecret: string) {
     }
   };
 }
+
+export function createOptionalAuthenticateMiddleware(jwtSecret: string) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    const token = extractBearerToken(req.header('authorization'));
+    if (!token) {
+      next();
+      return;
+    }
+
+    try {
+      const payload = verifyAccessToken(token, jwtSecret);
+      req.user = {
+        id: payload.sub,
+        role: payload.role,
+      };
+    } catch {
+      // Optional auth ignores invalid/expired tokens and treats caller as anonymous
+    }
+    next();
+  };
+}

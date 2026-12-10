@@ -7,7 +7,10 @@ import type { Logger } from 'pino';
 import pinoHttp from 'pino-http';
 import type { AppEnv } from './config/env';
 import type { PrismaClient } from './generated/prisma';
-import { createAuthenticateMiddleware } from './middleware/authenticate';
+import {
+  createAuthenticateMiddleware,
+  createOptionalAuthenticateMiddleware,
+} from './middleware/authenticate';
 import { createErrorHandler, notFoundHandler } from './middleware/error-handler';
 import { createRateLimiter, type RedisRateLimitClient } from './middleware/rate-limit';
 import { requestIdMiddleware } from './middleware/request-id';
@@ -21,6 +24,10 @@ import { createEventsRouter } from './modules/events/event.routes';
 import { EventService } from './modules/events/event.service';
 import { createHealthRouter } from './modules/health/health.routes';
 import type { ReadinessProbes } from './modules/health/health.types';
+import { InventoryController } from './modules/inventory/inventory.controller';
+import { InventoryRepository } from './modules/inventory/inventory.repository';
+import { createInventoryRouter } from './modules/inventory/inventory.routes';
+import { InventoryService } from './modules/inventory/inventory.service';
 import { UsersController } from './modules/users/users.controller';
 import { UsersRepository } from './modules/users/users.repository';
 import { createUsersRouter } from './modules/users/users.routes';
@@ -81,6 +88,7 @@ export function createApp(options: CreateAppOptions): Express {
 
   if (prisma) {
     const authenticate = createAuthenticateMiddleware(env.JWT_ACCESS_SECRET);
+    const optionalAuthenticate = createOptionalAuthenticateMiddleware(env.JWT_ACCESS_SECRET);
     const authRateLimiter = createRateLimiter({
       windowMs: AUTH_RATE_LIMIT_WINDOW_MS,
       max: options.authRateLimitMax ?? DEFAULT_AUTH_RATE_LIMIT_MAX,
@@ -113,8 +121,16 @@ export function createApp(options: CreateAppOptions): Express {
     const venueController = new VenueController(venueService);
     app.use('/api/v1/venues', createVenuesRouter(venueController, authenticate));
 
+    const inventoryRepo = new InventoryRepository(prisma);
+    const inventoryService = new InventoryService(inventoryRepo);
+    const inventoryController = new InventoryController(inventoryService);
+    app.use(
+      '/api/v1/events/:eventId',
+      createInventoryRouter(inventoryController, authenticate, optionalAuthenticate),
+    );
+
     const eventRepo = new EventRepository(prisma);
-    const eventService = new EventService(eventRepo);
+    const eventService = new EventService(eventRepo, inventoryService);
     const eventController = new EventController(eventService);
     app.use('/api/v1/events', createEventsRouter(eventController, authenticate));
   }

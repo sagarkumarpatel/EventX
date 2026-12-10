@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 4 — Seat Inventory Management (In Progress)
-**Current Subtask**: Task 4.1 — Inventory Schema Migration & Shared DTOs (Completed)
+**Current Subtask**: Task 4.2 — Inventory Module & Atomic Publish Initialization (Completed)
 
 ---
 
@@ -141,6 +141,12 @@
   - Added shared inventory & pricing DTOs in `packages/shared-types/src/inventory.ts`.
   - Verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`43/43` passing across `14` files).
 
+- **[Phase 4 — Task 4.2]**
+  - Implemented `inventory` module (`apps/api/src/modules/inventory/`): `PUT/GET /api/v1/events/:eventId/pricing`, `GET /api/v1/events/:eventId/seats`, and `PATCH /api/v1/events/:eventId/seats/status` (`AVAILABLE <-> BLOCKED`).
+  - Added `createOptionalAuthenticateMiddleware` in `authenticate.ts` so draft inventory/pricing remains private to the owning organizer/admin while published availability is public.
+  - Integrated atomic `InventoryService.initializeForEventTx` inside `EventService.publishEvent`'s `FOR UPDATE` PostgreSQL transaction.
+  - Added `apps/api/vitest.config.ts` (`fileParallelism: false`) and verified `pnpm build` (API + shared-types), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`45/45` passing across `15` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -159,7 +165,6 @@
 
 ## Pending Tasks (Phase 4)
 
-- **[Phase 4 — Task 4.2]** Implement `inventory` module (pricing config, atomic `event_seats` initialization inside `publishEvent`, availability API, seat blocking) + tests.
 - **[Phase 4 — Task 4.3]** Add inventory concurrency, multi-event isolation, and pricing edge-case integration tests.
 - **[Phase 4 — Task 4.4]** Implement frontend `<SeatAvailabilityGrid />` on `/events/[slug]` and pricing/seat controls on `/organizer`.
 - **[Phase 4 — Task 4.5]** Add `docs/api/inventory.md`, live smoke verification, and close Phase 4.
@@ -183,4 +188,4 @@
 
 ## Next Recommended Task
 
-- **Phase 4 — Task 4.2**: Implement `apps/api/src/modules/inventory/` (pricing configuration, atomic `event_seats` initialization inside `EventService.publishEvent` `FOR UPDATE` transaction, availability APIs, `AVAILABLE <-> BLOCKED` transitions) and Supertest + PostgreSQL tests.
+- **Phase 4 — Task 4.3**: Add targeted concurrency and constraint integration tests in `inventory.test.ts` (multi-event physical seat reuse, `UNIQUE (event_id, venue_seat_id)` duplicate inventory guard, concurrent double-publish race safety, and blocking `HELD`/`BOOKED` seat rejection).

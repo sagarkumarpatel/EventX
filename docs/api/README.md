@@ -1,3 +1,7 @@
-# API Documentation (OpenAPI / Swagger)
+# API Documentation (v1)
 
-Module OpenAPI specifications and Swagger UI documentation will be maintained here as domain endpoints are introduced starting in **Phase 2**.
+Domain API specifications implemented so far:
+
+- [Authentication & Users API](auth.md) (Phase 2)
+- [Venues & Events API](venues-events.md) (Phase 3)
+- [Seat Inventory & Pricing API](inventory.md) (Phase 4)

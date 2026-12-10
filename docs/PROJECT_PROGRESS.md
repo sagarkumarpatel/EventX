@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-10
-**Current Phase**: Phase 4 — Seat Inventory Management (In Progress)
-**Current Subtask**: Task 4.4 — Frontend Seat Availability Grid & Organizer Inventory Controls (Completed)
+**Current Phase**: Phase 4 — Seat Inventory Management (Completed)
+**Current Subtask**: Task 4.5 — API Documentation, Live Verification & Phase 4 Sign-Off (Completed)
 
 ---
 
@@ -14,7 +14,7 @@
 | **1** | Project Foundation and Infrastructure | Completed |
 | **2** | Authentication and Authorization | Completed |
 | **3** | Event and Venue Management | Completed |
-| **4** | Seat Inventory Management | In Progress |
+| **4** | Seat Inventory Management | Completed |
 | **5** | Booking and Reservation Engine | Pending |
 | **6** | Payment Integration | Pending |
 | **7** | Asynchronous Messaging and Notifications | Pending |
@@ -161,6 +161,10 @@
   - Built `<OrganizerInventoryPanel />` (`apps/web/src/components/organizer-inventory-panel.tsx`), replaced the placeholder on `apps/web/src/app/events/[slug]/page.tsx`, and integrated pricing tier & seat controls into `apps/web/src/app/organizer/page.tsx`.
   - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm --filter @eventx/web build` (`9/9` routes built), and `pnpm test` (`52/52` passing across `16` test files).
 
+- **[Phase 4 — Task 4.5]**
+  - Documented Seat Inventory & Pricing API endpoints, RBAC visibility rules, state machine, and concurrency guarantees in `docs/api/inventory.md` and updated `docs/api/README.md`.
+  - Verified live Docker containers (`eventx-postgres`, `eventx-redis`, `eventx-rabbitmq` healthy), Prisma schema (`4` migrations up to date on PostgreSQL `5433`), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, full monorepo `pnpm build` (`shared-types`, `api`, `web`), and `pnpm test` (`52/52` passing across `16` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -179,7 +183,7 @@
 
 ## Pending Tasks (Phase 4)
 
-- **[Phase 4 — Task 4.5]** Add `docs/api/inventory.md`, live smoke verification, and close Phase 4.
+- None — Phase 4 deliverables and verification gates are complete.
 
 ---
 
@@ -200,4 +204,4 @@
 
 ## Next Recommended Task
 
-- **Phase 4 — Task 4.5**: Document inventory endpoints and state machine in `docs/api/inventory.md`, run full workspace build + live Docker smoke verification, and close Phase 4.
+- **Phase 5 — Booking and Reservation Engine**: Awaiting explicit user approval for the Phase 5 execution plan (temporary seat holds via Redis + authoritative PostgreSQL row-level locking, expiration cleanup worker, idempotency keys, and checkout reservation flow).

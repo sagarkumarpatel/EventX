@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-10
-**Current Phase**: Phase 0 — Architecture and Project Planning (Completed — Awaiting Phase 1 Approval)
-**Current Subtask**: Task 0.3 — Initial Architecture Decision Records (Completed)
+**Current Phase**: Phase 1 — Project Foundation and Infrastructure (In Progress)
+**Current Subtask**: Task 1.1 — Monorepo, Shared Config & Shared Types (Completed)
 
 ---
 
@@ -11,7 +11,7 @@
 | Phase | Name | Status |
 | :---: | :--- | :--- |
 | **0** | Architecture and Project Planning | Completed |
-| **1** | Project Foundation and Infrastructure | Ready for Approval |
+| **1** | Project Foundation and Infrastructure | In Progress |
 | **2** | Authentication and Authorization | Pending |
 | **3** | Event and Venue Management | Pending |
 | **4** | Seat Inventory Management | Pending |
@@ -45,13 +45,18 @@
 - **[Phase 0 — Task 0.3]**
   - Created `docs/decisions/README.md` and ADRs `001` through `006` covering modular monolith, PostgreSQL ACID + double-booking prevention, Redis boundaries, RabbitMQ + transactional outbox, idempotency & late-payment recovery, and horizontal scaling & consistency trade-offs.
 
+- **[Phase 1 — Task 1.1]**
+  - Configured pnpm workspace (`pnpm-workspace.yaml`), root `package.json`, ESLint (`eslint.config.mjs`), and Prettier (`.prettierrc.json`, `.prettierignore`).
+  - Created `@eventx/config` (`packages/config`) with strict base and Node TypeScript configs.
+  - Created `@eventx/shared-types` (`packages/shared-types`) with domain enums, API response envelopes, readiness types, and a Vitest unit test.
+  - Verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` all pass.
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
 
-## Pending Tasks (Phase 1 — Awaiting Explicit Approval)
+## Pending Tasks (Phase 1)
 
-- **[Phase 1 — Task 1.1]** Initialize pnpm monorepo (`pnpm-workspace.yaml`, root `package.json`), shared TypeScript/ESLint/Prettier config (`packages/config`), and `packages/shared-types`.
 - **[Phase 1 — Task 1.2]** Set up Docker Compose (PostgreSQL 16, Redis 7, RabbitMQ 3.13) + `.env.example` + health checks.
 - **[Phase 1 — Task 1.3]** Initialize Express + TypeScript backend (`apps/api`) with Pino logging, request IDs, Zod env validation, error handler, and `/health` + `/ready`.
 - **[Phase 1 — Task 1.4]** Configure Prisma ORM (`prisma/schema.prisma`), run initial migration, and verify DB/Redis/RabbitMQ connectivity.
@@ -77,4 +82,4 @@
 
 ## Next Recommended Task
 
-- **Phase 1 — Task 1.1**: Upon user approval to begin Phase 1, initialize the pnpm monorepo, shared TypeScript/ESLint/Prettier configuration (`packages/config`), and `packages/shared-types`.
+- **Phase 1 — Task 1.2**: Configure `docker-compose.yml` (PostgreSQL 16, Redis 7, RabbitMQ 3.13 with health checks) and `.env.example`.

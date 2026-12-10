@@ -1,0 +1,73 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import dotenv from 'dotenv';
+import { z } from 'zod';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  CORS_ORIGIN: z.string().min(1).default('http://localhost:3000'),
+  DATABASE_URL: z
+    .string()
+    .min(1, 'DATABASE_URL is required')
+    .refine((val) => val.startsWith('postgres://') || val.startsWith('postgresql://'), {
+      message: 'DATABASE_URL must be a valid PostgreSQL connection string',
+    }),
+  REDIS_URL: z
+    .string()
+    .min(1, 'REDIS_URL is required')
+    .refine((val) => val.startsWith('redis://') || val.startsWith('rediss://'), {
+      message: 'REDIS_URL must be a valid Redis connection string',
+    }),
+  RABBITMQ_URL: z
+    .string()
+    .min(1, 'RABBITMQ_URL is required')
+    .refine((val) => val.startsWith('amqp://') || val.startsWith('amqps://'), {
+      message: 'RABBITMQ_URL must be a valid AMQP connection string',
+    }),
+});
+
+export type AppEnv = z.infer<typeof envSchema>;
+
+function loadRootEnvFile(): void {
+  const candidates = [
+    path.resolve(process.cwd(), '.env'),
+    path.resolve(__dirname, '../../../../.env'),
+  ];
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      dotenv.config({ path: candidate });
+      return;
+    }
+  }
+}
+
+export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
+  const parsed = envSchema.safeParse(rawEnv);
+
+  if (!parsed.success) {
+    const formatted = parsed.error.issues
+      .map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`)
+      .join('; ');
+    throw new Error(`Invalid environment configuration: ${formatted}`);
+  }
+
+  return parsed.data;
+}
+
+let cachedEnv: AppEnv | null = null;
+
+export function getEnv(): AppEnv {
+  if (cachedEnv) {
+    return cachedEnv;
+  }
+
+  if (process.env.NODE_ENV !== 'test') {
+    loadRootEnvFile();
+  }
+
+  cachedEnv = parseEnv(process.env);
+  return cachedEnv;
+}

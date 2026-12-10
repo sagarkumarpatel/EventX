@@ -1,0 +1,119 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { createApp } from './app';
+import type { AppEnv } from './config/env';
+
+const testEnv: AppEnv = {
+  NODE_ENV: 'test',
+  API_PORT: 4000,
+  LOG_LEVEL: 'silent',
+  CORS_ORIGIN: 'http://localhost:3000',
+  DATABASE_URL: 'postgresql://eventx:pw@localhost:5432/eventx',
+  REDIS_URL: 'redis://localhost:6379',
+  RABBITMQ_URL: 'amqp://eventx:pw@localhost:5672',
+};
+
+describe('EventX API core endpoints & middleware', () => {
+  it('returns 200 and X-Request-Id on GET /health', async () => {
+    const app = createApp({ env: testEnv });
+
+    const response = await request(app).get('/health');
+
+    expect(response.status).toBe(200);
+    expect(response.headers['x-request-id']).toBeTruthy();
+    expect(response.body).toMatchObject({
+      success: true,
+      data: {
+        status: 'ok',
+        service: 'eventx-api',
+      },
+    });
+  });
+
+  it('echoes caller-supplied X-Request-Id header', async () => {
+    const app = createApp({ env: testEnv });
+    const response = await request(app).get('/api/v1/health').set('x-request-id', 'trace-123');
+
+    expect(response.status).toBe(200);
+    expect(response.headers['x-request-id']).toBe('trace-123');
+    expect(response.body.requestId).toBe('trace-123');
+  });
+
+  it('returns 200 on GET /ready when all dependencies are up', async () => {
+    const app = createApp({
+      env: testEnv,
+      readinessProbes: {
+        postgres: async () => 'up',
+        redis: async () => 'up',
+        rabbitmq: async () => 'up',
+      },
+    });
+
+    const response = await request(app).get('/ready');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toMatchObject({
+      status: 'ok',
+      checks: {
+        postgres: 'up',
+        redis: 'up',
+        rabbitmq: 'up',
+      },
+    });
+  });
+
+  it('returns 503 degraded on GET /ready when any dependency is down', async () => {
+    const app = createApp({
+      env: testEnv,
+      readinessProbes: {
+        postgres: async () => 'up',
+        redis: async () => 'down',
+        rabbitmq: async () => 'up',
+      },
+    });
+
+    const response = await request(app).get('/api/v1/ready');
+
+    expect(response.status).toBe(503);
+    expect(response.body.data).toMatchObject({
+      status: 'degraded',
+      checks: {
+        postgres: 'up',
+        redis: 'down',
+        rabbitmq: 'up',
+      },
+    });
+  });
+
+  it('returns standardized 404 ApiErrorResponse for unknown routes', async () => {
+    const app = createApp({ env: testEnv });
+
+    const response = await request(app).get('/api/v1/does-not-exist');
+
+    expect(response.status).toBe(404);
+    expect(response.body).toMatchObject({
+      success: false,
+      error: {
+        code: 'NOT_FOUND',
+      },
+    });
+  });
+
+  it('returns 400 INVALID_JSON on malformed JSON payload', async () => {
+    const app = createApp({ env: testEnv });
+
+    const response = await request(app)
+      .post('/api/v1/health')
+      .set('Content-Type', 'application/json')
+      .send('{"broken":');
+
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({
+      success: false,
+      error: {
+        code: 'INVALID_JSON',
+        message: 'Malformed JSON request body',
+      },
+    });
+  });
+});

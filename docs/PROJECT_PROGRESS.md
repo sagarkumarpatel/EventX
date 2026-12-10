@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 1 — Project Foundation and Infrastructure (In Progress)
-**Current Subtask**: Task 1.2 — Docker Compose & Environment Template (Config Verified; Live Daemon Pending Docker Desktop)
+**Current Subtask**: Task 1.3 — Express Backend Foundation, Middleware & Health Endpoints (Completed)
 
 ---
 
@@ -56,6 +56,11 @@
   - Created `infrastructure/docker/README.md`.
   - Validated `docker compose config --quiet` and `pnpm format:check`. (Live `docker compose up -d --wait` pending Docker Desktop startup.)
 
+- **[Phase 1 — Task 1.3]**
+  - Created `@eventx/api` (`apps/api`) with strict TypeScript, Pino structured logger (with secret redaction), request ID middleware, Zod env validation, centralized error handler (`AppError`, `ZodError`, `INVALID_JSON`), and `/health` + `/ready` endpoints.
+  - Added graceful shutdown (`SIGINT`/`SIGTERM`) in `src/server.ts`.
+  - Verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`9` tests passing across `3` test files including Supertest HTTP checks).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -63,8 +68,6 @@
 ## Pending Tasks (Phase 1)
 
 - **[Phase 1 — Task 1.2]** Set up Docker Compose (PostgreSQL 16, Redis 7, RabbitMQ 3.13) + `.env.example` + health checks. *(Files & config complete; live container health check pending Docker Desktop startup.)*
-- **[Phase 1 — Task 1.3]** Initialize Express + TypeScript backend (`apps/api`) with Pino logging, request IDs, Zod env validation, error handler, and `/health` + `/ready`.
-- **[Phase 1 — Task 1.3]** Initialize Express + TypeScript backend (`apps/api`) with Pino logging, request IDs, Zod env validation, error handler, and `/health` + `/ready`.
 - **[Phase 1 — Task 1.4]** Configure Prisma ORM (`prisma/schema.prisma`), run initial migration, and verify DB/Redis/RabbitMQ connectivity.
 - **[Phase 1 — Task 1.5]** Initialize Next.js App Router + Tailwind frontend (`apps/web`) and verify backend health integration.
 - **[Phase 1 — Task 1.6]** Finalize root scripts, `README.md`, and Phase 1 end-to-end verification.
@@ -88,4 +91,4 @@
 
 ## Next Recommended Task
 
-- **Phase 1 — Task 1.3**: Initialize Express + TypeScript backend (`apps/api`) with Pino structured logging, request ID middleware, Zod env validation, centralized error handler, and `/health` + `/ready` endpoints.
+- **Phase 1 — Task 1.4**: Configure Prisma ORM (`prisma/schema.prisma`), connect PostgreSQL, Redis, and RabbitMQ clients to `/ready`, and run the initial Prisma migration (requires Docker Desktop running).

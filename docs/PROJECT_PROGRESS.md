@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 5 — Booking and Reservation Engine (In Progress)
-**Current Subtask**: Task 5.3 — Reservation Expiry Worker & Concurrency Integration Tests (Completed)
+**Current Subtask**: Task 5.4 — Frontend Reservation CTA, Countdown Checkout & Booking History (Completed)
 
 ---
 
@@ -183,6 +183,13 @@
   - Created `apps/api/src/modules/bookings/booking-expiry.worker.ts` (`BookingExpiryWorker`) and wired `start()` / `await stop()` cleanly into `apps/api/src/server.ts` graceful shutdown.
   - Expanded `booking.test.ts` (`7` integration tests total) proving 10-user single-seat race (`1` `201` + `9` `409`), deadlock-free overlapping opposite-order multi-seat reservations, 5-way parallel identical `Idempotency-Key` serialization, and stale-job-safe hold expiration (`59/59` workspace tests passing across `17` files).
 
+- **[Phase 5 — Task 5.4]**
+  - Created `apps/web/src/lib/bookings-api.ts` + `apps/web/src/lib/bookings-api.test.ts` (`3` unit tests for countdown math/formatting, query builders, and `Idempotency-Key` generation).
+  - Updated `<SeatAvailabilityGrid />` (`mode="customer"`) with **"Reserve selected seats"** CTA, `10`-seat limit enforcement, per-attempt `Idempotency-Key` persistence across retries, `409` stale-seat auto-refresh, and redirect to `/bookings/[id]`.
+  - Built `/bookings` (`apps/web/src/app/bookings/page.tsx`) customer booking history with status filter, pagination, and quick cancel, and `/bookings/[id]` (`apps/web/src/app/bookings/[id]/page.tsx`) with live 1-second hold countdown, authoritative seat totals, and reservation cancellation.
+  - Added **My Bookings** link in `apps/web/src/components/navbar.tsx`.
+  - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm --filter @eventx/web build` (`10/10` routes built), and `pnpm test` (`62/62` passing across `18` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -205,7 +212,6 @@
 
 ## Pending Tasks (Phase 5)
 
-- **[Phase 5 — Task 5.4]** Implement frontend checkout hold CTA, countdown view (`/bookings/[id]`), and booking history (`/bookings`).
 - **[Phase 5 — Task 5.5]** Add `docs/api/bookings.md`, `docs/diagrams/booking-flow.md`, live build/smoke verification, and close Phase 5.
 
 ---
@@ -227,4 +233,4 @@
 
 ## Next Recommended Task
 
-- **Phase 5 — Task 5.4**: Implement the customer reservation flow in `apps/web`: **"Reserve Selected Seats"** action with client `Idempotency-Key` on `/events/[slug]`, live countdown & cancellation view at `/bookings/[id]`, customer booking history at `/bookings`, navigation link in `navbar.tsx`, and Vitest helper tests.
+- **Phase 5 — Task 5.5**: Document Booking API endpoints in `docs/api/bookings.md`, create booking + reservation-expiry sequence diagrams in `docs/diagrams/booking-flow.md`, run full workspace build & live Docker verification, and close Phase 5.

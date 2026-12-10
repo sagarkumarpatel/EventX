@@ -2,8 +2,11 @@
 
 import { SeatStatus, type EventSeatDto } from '@eventx/shared-types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { ApiClientError } from '@/lib/api-client';
+import { MAX_SEATS_PER_BOOKING, createBooking, generateIdempotencyKey } from '@/lib/bookings-api';
 import {
   computeSelectionSummary,
   extractDistinctSections,
@@ -12,6 +15,7 @@ import {
   groupSeatsBySectionAndRow,
   updateEventSeatStatus,
 } from '@/lib/inventory-api';
+import { useAuth } from '@/providers/auth-provider';
 
 export interface SeatAvailabilityGridProps {
   eventId: string;
@@ -39,11 +43,16 @@ export function SeatAvailabilityGrid({
   mode = 'customer',
   skipAuthRefresh = mode === 'customer',
 }: SeatAvailabilityGridProps) {
+  const router = useRouter();
   const queryClient = useQueryClient();
+  const { isAuthenticated } = useAuth();
   const [sectionFilter, setSectionFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<SeatStatus | ''>('');
   const [knownSections, setKnownSections] = useState<string[]>([]);
   const [selectedSeatIds, setSelectedSeatIds] = useState<Set<string>>(() => new Set());
+  const [attemptIdempotencyKey, setAttemptIdempotencyKey] = useState<string>(() =>
+    generateIdempotencyKey(),
+  );
   const [actionFeedback, setActionFeedback] = useState<{
     type: 'ok' | 'err';
     text: string;
@@ -62,6 +71,7 @@ export function SeatAvailabilityGrid({
 
   useEffect(() => {
     setSelectedSeatIds(new Set());
+    setAttemptIdempotencyKey(generateIdempotencyKey());
     setKnownSections([]);
     setSectionFilter('');
     setStatusFilter('');
@@ -73,6 +83,34 @@ export function SeatAvailabilityGrid({
       setKnownSections(extractDistinctSections(seatsQuery.data.seats));
     }
   }, [seatsQuery.data, sectionFilter, statusFilter]);
+
+  const reserveMutation = useMutation({
+    mutationFn: () =>
+      createBooking(
+        {
+          eventId,
+          seatIds: Array.from(selectedSeatIds),
+        },
+        attemptIdempotencyKey,
+      ),
+    onSuccess: (booking) => {
+      setSelectedSeatIds(new Set());
+      setAttemptIdempotencyKey(generateIdempotencyKey());
+      void queryClient.invalidateQueries({ queryKey: ['event-seats', eventId] });
+      void queryClient.invalidateQueries({ queryKey: ['my-bookings'] });
+      router.push(`/bookings/${booking.id}`);
+    },
+    onError: (err) => {
+      setActionFeedback({
+        type: 'err',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Unable to reserve selected seats. Please try again.',
+      });
+      void queryClient.invalidateQueries({ queryKey: ['event-seats', eventId] });
+    },
+  });
 
   const statusMutation = useMutation({
     mutationFn: (targetStatus: SeatStatus.AVAILABLE | SeatStatus.BLOCKED) =>
@@ -111,7 +149,19 @@ export function SeatAvailabilityGrid({
     if (!isSeatInteractive(seat, mode)) {
       return;
     }
+    if (
+      mode === 'customer' &&
+      !selectedSeatIds.has(seat.id) &&
+      selectedSeatIds.size >= MAX_SEATS_PER_BOOKING
+    ) {
+      setActionFeedback({
+        type: 'err',
+        text: `You can select up to ${MAX_SEATS_PER_BOOKING} seats per reservation.`,
+      });
+      return;
+    }
     setActionFeedback(null);
+    setAttemptIdempotencyKey(generateIdempotencyKey());
     setSelectedSeatIds((prev) => {
       const next = new Set(prev);
       if (next.has(seat.id)) {
@@ -395,7 +445,7 @@ export function SeatAvailabilityGrid({
             </div>
             {mode === 'customer' && (
               <p className="text-xs text-indigo-700">
-                Checkout &amp; 10-minute reservation holds will be enabled in Phase 5.
+                Reserving places a temporary backend hold while you complete checkout.
               </p>
             )}
           </div>
@@ -403,11 +453,33 @@ export function SeatAvailabilityGrid({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setSelectedSeatIds(new Set())}
+              onClick={() => {
+                setSelectedSeatIds(new Set());
+                setAttemptIdempotencyKey(generateIdempotencyKey());
+              }}
               className="rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-50"
             >
               Clear selection
             </button>
+
+            {mode === 'customer' &&
+              (isAuthenticated ? (
+                <button
+                  type="button"
+                  disabled={reserveMutation.isPending || selectionSummary.mixedCurrency}
+                  onClick={() => reserveMutation.mutate()}
+                  className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  {reserveMutation.isPending ? 'Reserving seats...' : 'Reserve selected seats'}
+                </button>
+              ) : (
+                <Link
+                  href="/login"
+                  className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700"
+                >
+                  Sign in to reserve
+                </Link>
+              ))}
 
             {mode === 'organizer' && (
               <>

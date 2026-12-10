@@ -27,6 +27,11 @@ export function Navbar() {
             <Link href="/events" className="transition hover:text-slate-900">
               Events
             </Link>
+            {isAuthenticated && (
+              <Link href="/bookings" className="transition hover:text-slate-900">
+                My Bookings
+              </Link>
+            )}
             {canOrganize && (
               <Link href="/organizer" className="transition hover:text-slate-900">
                 Organizer

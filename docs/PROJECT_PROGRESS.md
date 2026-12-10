@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 3 — Event and Venue Management (In Progress)
-**Current Subtask**: Task 3.1 — Venues & Events Schema Migration and Shared DTOs (Completed)
+**Current Subtask**: Task 3.2 — Venues & Physical Seating Layout Module (Completed)
 
 ---
 
@@ -115,6 +115,11 @@
   - Added shared venue & event DTOs in `packages/shared-types/src/venue.ts` and `packages/shared-types/src/event.ts`.
   - Verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`35/35` passing across `11` files).
 
+- **[Phase 3 — Task 3.2]**
+  - Implemented `venues` module (`apps/api/src/modules/venues/`): `GET /api/v1/venues`, `GET /api/v1/venues/mine`, `GET /api/v1/venues/:id`, `POST /api/v1/venues`, `PATCH /api/v1/venues/:id`, and `POST /api/v1/venues/:id/seats`.
+  - Enforced `ORGANIZER`/`ADMIN` RBAC, venue ownership checks, `totalCapacity` guards (locking `venues` row `FOR UPDATE` during seat additions), and duplicate seat conflict handling (`409`).
+  - Wired into `app.ts` and verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`38/38` passing across `12` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -129,7 +134,6 @@
 
 ## Pending Tasks (Phase 3)
 
-- **[Phase 3 — Task 3.2]** Implement `venues` module (venue CRUD, batch seating layout creation, ownership/RBAC checks, integration tests).
 - **[Phase 3 — Task 3.3]** Implement `events` module (event CRUD, publish/cancel lifecycle validations, search/filter/pagination, organizer endpoints, integration tests).
 - **[Phase 3 — Task 3.4]** Implement frontend `/events`, `/events/[slug]`, and `/organizer` pages in `apps/web`.
 - **[Phase 3 — Task 3.5]** Add `/venues` & `/events` API docs (`docs/api/venues-events.md`), live smoke check, and close Phase 3.
@@ -153,4 +157,4 @@
 
 ## Next Recommended Task
 
-- **Phase 3 — Task 3.2**: Implement the `venues` module (`apps/api/src/modules/venues/`) with venue CRUD, batch physical seating layout management, RBAC & ownership enforcement, and live PostgreSQL integration tests.
+- **Phase 3 — Task 3.3**: Implement the `events` module (`apps/api/src/modules/events/`) with event CRUD, publish/cancel lifecycle rules, search/filter/pagination, organizer ownership checks, and live PostgreSQL integration tests.

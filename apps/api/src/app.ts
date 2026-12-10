@@ -21,6 +21,10 @@ import { UsersController } from './modules/users/users.controller';
 import { UsersRepository } from './modules/users/users.repository';
 import { createUsersRouter } from './modules/users/users.routes';
 import { UsersService } from './modules/users/users.service';
+import { VenueController } from './modules/venues/venue.controller';
+import { VenueRepository } from './modules/venues/venue.repository';
+import { createVenuesRouter } from './modules/venues/venue.routes';
+import { VenueService } from './modules/venues/venue.service';
 import { createLogger } from './shared/logger';
 
 export interface CreateAppOptions {
@@ -99,6 +103,11 @@ export function createApp(options: CreateAppOptions): Express {
     const usersService = new UsersService(usersRepo, env.BCRYPT_ROUNDS);
     const usersController = new UsersController(usersService);
     app.use('/api/v1/users', createUsersRouter(usersController, authenticate));
+
+    const venueRepo = new VenueRepository(prisma);
+    const venueService = new VenueService(venueRepo);
+    const venueController = new VenueController(venueService);
+    app.use('/api/v1/venues', createVenuesRouter(venueController, authenticate));
   }
 
   app.use(notFoundHandler);

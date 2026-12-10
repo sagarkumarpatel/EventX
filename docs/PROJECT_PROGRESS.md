@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-10
-**Current Phase**: Phase 5 — Booking and Reservation Engine (In Progress)
-**Current Subtask**: Task 5.4 — Frontend Reservation CTA, Countdown Checkout & Booking History (Completed)
+**Current Phase**: Phase 5 — Booking and Reservation Engine (Completed)
+**Current Subtask**: Task 5.5 — API Docs, Sequence Diagrams & Phase 5 Sign-Off (Completed)
 
 ---
 
@@ -15,7 +15,7 @@
 | **2** | Authentication and Authorization | Completed |
 | **3** | Event and Venue Management | Completed |
 | **4** | Seat Inventory Management | Completed |
-| **5** | Booking and Reservation Engine | In Progress |
+| **5** | Booking and Reservation Engine | Completed |
 | **6** | Payment Integration | Pending |
 | **7** | Asynchronous Messaging and Notifications | Pending |
 | **8** | Caching and Performance Optimization | Pending |
@@ -190,6 +190,11 @@
   - Added **My Bookings** link in `apps/web/src/components/navbar.tsx`.
   - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm --filter @eventx/web build` (`10/10` routes built), and `pnpm test` (`62/62` passing across `18` files).
 
+- **[Phase 5 — Task 5.5]**
+  - Documented Bookings & Reservations API endpoints, locking/idempotency rules, and expiration behavior in `docs/api/bookings.md` and updated `docs/api/README.md`.
+  - Created Booking + Stale-Safe Reservation Expiry Mermaid sequence diagrams in `docs/diagrams/booking-flow.md`.
+  - Verified live Docker containers (`eventx-postgres`, `eventx-redis`, `eventx-rabbitmq` healthy), Prisma schema (`5` migrations up to date on PostgreSQL `5433`), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, full monorepo `pnpm build` (`shared-types`, `api`, `web` `10/10` routes), and `pnpm test` (`62/62` passing across `18` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -212,7 +217,7 @@
 
 ## Pending Tasks (Phase 5)
 
-- **[Phase 5 — Task 5.5]** Add `docs/api/bookings.md`, `docs/diagrams/booking-flow.md`, live build/smoke verification, and close Phase 5.
+- None — Phase 5 deliverables and verification gates are complete.
 
 ---
 
@@ -233,4 +238,4 @@
 
 ## Next Recommended Task
 
-- **Phase 5 — Task 5.5**: Document Booking API endpoints in `docs/api/bookings.md`, create booking + reservation-expiry sequence diagrams in `docs/diagrams/booking-flow.md`, run full workspace build & live Docker verification, and close Phase 5.
+- **Phase 6 — Payment Integration**: Awaiting explicit user approval for the Phase 6 execution plan (payment-provider adapter, `payments` & `webhook_events` tables, signature verification, idempotent webhook processing, payment retries, booking confirmation `HELD -> BOOKED`, late-payment refund/recovery handling, and frontend payment UI).

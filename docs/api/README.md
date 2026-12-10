@@ -5,3 +5,4 @@ Domain API specifications implemented so far:
 - [Authentication & Users API](auth.md) (Phase 2)
 - [Venues & Events API](venues-events.md) (Phase 3)
 - [Seat Inventory & Pricing API](inventory.md) (Phase 4)
+- [Bookings & Reservations API](bookings.md) (Phase 5)

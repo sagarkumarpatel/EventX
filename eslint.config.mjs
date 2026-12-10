@@ -9,6 +9,7 @@ export default tseslint.config(
       '**/dist/**',
       '**/build/**',
       '**/.next/**',
+      '**/next-env.d.ts',
       '**/coverage/**',
       'prisma/migrations/**',
       'apps/api/src/generated/**',

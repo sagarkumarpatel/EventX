@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 1 — Project Foundation and Infrastructure (In Progress)
-**Current Subtask**: Task 1.4 — Prisma Schema, Infrastructure Probes & Client Generation (Code Verified; Live Migration Pending Docker Desktop)
+**Current Subtask**: Task 1.5 — Next.js App Router Frontend Foundation (`apps/web`) (Completed)
 
 ---
 
@@ -67,6 +67,11 @@
   - Generated Prisma Client to `apps/api/src/generated/prisma` (copied to `dist/generated/` on build) and verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`12` tests passing across `4` files).
   - Live `prisma migrate dev` and live `/ready` container test deferred until Docker Desktop is started.
 
+- **[Phase 1 — Task 1.5]**
+  - Created `@eventx/web` (`apps/web`) with Next.js 15 App Router, React 19, strict TypeScript, Tailwind CSS v3, TanStack Query (`QueryProvider`), Zod public env validation, centralized typed API client (`apiFetch`, `ApiClientError`), and `ApiStatusCard` live connectivity view.
+  - Added Vitest unit tests (`src/lib/api-client.test.ts`) with `@` alias resolution (`vitest.config.ts`).
+  - Verified `next build` (`✓ Compiled successfully`, 4/4 static pages), `pnpm -r typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm list -r --depth 0`, and `pnpm test` (`14` tests passing across `5` test files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -74,8 +79,7 @@
 ## Pending Tasks (Phase 1)
 
 - **[Phase 1 — Task 1.2 & 1.4 Live Infra Gate]** Start Docker Desktop, run `docker compose up -d --wait`, run `pnpm db:migrate -- --name init`, and verify live `GET /ready` against PostgreSQL, Redis, and RabbitMQ.
-- **[Phase 1 — Task 1.5]** Initialize Next.js App Router + Tailwind frontend (`apps/web`) and verify backend health integration.
-- **[Phase 1 — Task 1.6]** Finalize root scripts, `README.md`, and Phase 1 end-to-end verification.
+- **[Phase 1 — Task 1.6]** Finalize root scripts, `README.md`, and Phase 1 end-to-end verification (Docker + DB migration + backend + frontend).
 
 ---
 
@@ -96,4 +100,4 @@
 
 ## Next Recommended Task
 
-- **Phase 1 — Task 1.5** (or run live Task 1.2/1.4 Docker verification once Docker Desktop is started): Initialize the Next.js App Router + TypeScript + Tailwind CSS frontend (`apps/web`) with TanStack Query and centralized API client.
+- **Phase 1 — Task 1.6**: Upon review and approval, finalize `README.md`, workspace directories/scripts, and run live Docker + Prisma migration + backend + frontend end-to-end verification to close Phase 1.

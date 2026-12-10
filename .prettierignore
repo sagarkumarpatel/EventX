@@ -5,3 +5,4 @@ build/
 coverage/
 pnpm-lock.yaml
 *.md
+apps/api/src/generated/

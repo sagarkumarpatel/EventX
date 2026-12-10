@@ -27,9 +27,10 @@ coverage/
 playwright-report/
 test-results/
 
-# Prisma local artifacts
+# Prisma local & generated artifacts
 prisma/*.db
 prisma/*.db-journal
+apps/api/src/generated/
 
 # Certificates & private keys
 *.pem

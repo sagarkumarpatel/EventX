@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 1 — Project Foundation and Infrastructure (In Progress)
-**Current Subtask**: Task 1.3 — Express Backend Foundation, Middleware & Health Endpoints (Completed)
+**Current Subtask**: Task 1.4 — Prisma Schema, Infrastructure Probes & Client Generation (Code Verified; Live Migration Pending Docker Desktop)
 
 ---
 
@@ -61,14 +61,19 @@
   - Added graceful shutdown (`SIGINT`/`SIGTERM`) in `src/server.ts`.
   - Verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`9` tests passing across `3` test files including Supertest HTTP checks).
 
+- **[Phase 1 — Task 1.4]**
+  - Created `prisma/schema.prisma` with PostgreSQL datasource, `UserRole` enum, and baseline `User` (`users`) table (UUID PK, UTC `timestamptz`).
+  - Implemented `apps/api/src/infrastructure/` probes & clients (`prisma.ts`, `redis.ts`, `rabbitmq.ts`, `readiness.ts`) and wired them into `server.ts` `/ready` + graceful shutdown.
+  - Generated Prisma Client to `apps/api/src/generated/prisma` (copied to `dist/generated/` on build) and verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`12` tests passing across `4` files).
+  - Live `prisma migrate dev` and live `/ready` container test deferred until Docker Desktop is started.
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
 
 ## Pending Tasks (Phase 1)
 
-- **[Phase 1 — Task 1.2]** Set up Docker Compose (PostgreSQL 16, Redis 7, RabbitMQ 3.13) + `.env.example` + health checks. *(Files & config complete; live container health check pending Docker Desktop startup.)*
-- **[Phase 1 — Task 1.4]** Configure Prisma ORM (`prisma/schema.prisma`), run initial migration, and verify DB/Redis/RabbitMQ connectivity.
+- **[Phase 1 — Task 1.2 & 1.4 Live Infra Gate]** Start Docker Desktop, run `docker compose up -d --wait`, run `pnpm db:migrate -- --name init`, and verify live `GET /ready` against PostgreSQL, Redis, and RabbitMQ.
 - **[Phase 1 — Task 1.5]** Initialize Next.js App Router + Tailwind frontend (`apps/web`) and verify backend health integration.
 - **[Phase 1 — Task 1.6]** Finalize root scripts, `README.md`, and Phase 1 end-to-end verification.
 
@@ -91,4 +96,4 @@
 
 ## Next Recommended Task
 
-- **Phase 1 — Task 1.4**: Configure Prisma ORM (`prisma/schema.prisma`), connect PostgreSQL, Redis, and RabbitMQ clients to `/ready`, and run the initial Prisma migration (requires Docker Desktop running).
+- **Phase 1 — Task 1.5** (or run live Task 1.2/1.4 Docker verification once Docker Desktop is started): Initialize the Next.js App Router + TypeScript + Tailwind CSS frontend (`apps/web`) with TanStack Query and centralized API client.

@@ -11,6 +11,7 @@ export default tseslint.config(
       '**/.next/**',
       '**/coverage/**',
       'prisma/migrations/**',
+      'apps/api/src/generated/**',
     ],
   },
   js.configs.recommended,

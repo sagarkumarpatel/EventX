@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-10
-**Current Phase**: Phase 3 — Event and Venue Management (In Progress)
-**Current Subtask**: Task 3.4 — Frontend Event Discovery & Organizer Workspace (`apps/web`) (Completed)
+**Current Phase**: Phase 3 — Event and Venue Management (Completed)
+**Current Subtask**: Task 3.5 — API Docs, Live End-to-End Smoke Verification & Phase 3 Closure (Completed)
 
 ---
 
@@ -13,8 +13,8 @@
 | **0** | Architecture and Project Planning | Completed |
 | **1** | Project Foundation and Infrastructure | Completed |
 | **2** | Authentication and Authorization | Completed |
-| **3** | Event and Venue Management | In Progress |
-| **4** | Seat Inventory Management | Pending |
+| **3** | Event and Venue Management | Completed |
+| **4** | Seat Inventory Management | Ready for Approval |
 | **5** | Booking and Reservation Engine | Pending |
 | **6** | Payment Integration | Pending |
 | **7** | Asynchronous Messaging and Notifications | Pending |
@@ -131,6 +131,10 @@
   - Updated `Navbar` (`Events` + role-aware `Organizer` link) and home page (`Browse Events` CTA).
   - Verified `next build` (9 routes), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`43/43` passing across `14` files).
 
+- **[Phase 3 — Task 3.5]**
+  - Created `docs/api/venues-events.md` documenting all `/api/v1/venues/*` and `/api/v1/events/*` endpoints, RBAC rules, lifecycle transitions, search/filter params, and status codes.
+  - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test` (`43/43` passing across `14` files), and live end-to-end Phase 3 smoke flow (`/events` & `/organizer` `200` -> create venue `201` -> add seats `201` -> create event `201` -> publish `200` -> public search `200` & `/events/[slug]` `200` -> cleanup).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -145,7 +149,11 @@
 
 ## Pending Tasks (Phase 3)
 
-- **[Phase 3 — Task 3.5]** Add `/venues` & `/events` API docs (`docs/api/venues-events.md`), live smoke check, and close Phase 3.
+- None — Phase 3 deliverables and verification gates are complete.
+
+## Pending Tasks (Phase 4 — Awaiting Explicit Approval)
+
+- **[Phase 4]** Seat Inventory Management (`event_seats` schema & unique constraints, pricing tiers, inventory initialization on publish, availability APIs, seat state rules, UI seat grid).
 
 ---
 
@@ -166,4 +174,4 @@
 
 ## Next Recommended Task
 
-- **Phase 3 — Task 3.5**: Document `/venues` and `/events` endpoints in `docs/api/venues-events.md`, run a live full-stack smoke check (create venue -> add seats -> create & publish event -> verify public discovery & web routes), and close Phase 3.
+- **Phase 4 — Execution Plan & Task 4.1**: Upon explicit approval to begin Phase 4, present the Phase 4 execution plan (`event_seats` inventory model, pricing configuration, publish initialization, availability APIs) before writing code.

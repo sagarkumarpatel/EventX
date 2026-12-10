@@ -32,6 +32,8 @@ const envSchema = z.object({
   JWT_ACCESS_TTL: z.string().min(2).default('15m'),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
   BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(14).default(12),
+  RESERVATION_HOLD_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(600),
+  HOLD_EXPIRY_SWEEP_INTERVAL_MS: z.coerce.number().int().min(1000).max(300_000).default(15_000),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

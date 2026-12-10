@@ -15,6 +15,8 @@ const testEnv: AppEnv = {
   JWT_ACCESS_TTL: '15m',
   REFRESH_TOKEN_TTL_DAYS: 7,
   BCRYPT_ROUNDS: 4,
+  RESERVATION_HOLD_TTL_SECONDS: 600,
+  HOLD_EXPIRY_SWEEP_INTERVAL_MS: 15_000,
 };
 
 describe('EventX API core endpoints & middleware', () => {

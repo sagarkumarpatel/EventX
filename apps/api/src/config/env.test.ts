@@ -22,6 +22,8 @@ describe('parseEnv', () => {
     expect(parsed.NODE_ENV).toBe('test');
     expect(parsed.REFRESH_TOKEN_TTL_DAYS).toBe(7);
     expect(parsed.BCRYPT_ROUNDS).toBe(4);
+    expect(parsed.RESERVATION_HOLD_TTL_SECONDS).toBe(600);
+    expect(parsed.HOLD_EXPIRY_SWEEP_INTERVAL_MS).toBe(15_000);
   });
 
   it('throws descriptive error when required variables or secrets are invalid', () => {

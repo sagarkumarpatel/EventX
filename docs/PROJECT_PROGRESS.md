@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-10
-**Current Phase**: Phase 4 — Seat Inventory Management (Completed)
-**Current Subtask**: Task 4.5 — API Documentation, Live Verification & Phase 4 Sign-Off (Completed)
+**Current Phase**: Phase 5 — Booking and Reservation Engine (In Progress)
+**Current Subtask**: Task 5.1 — Booking, BookingItem & IdempotencyKey Schema, Env & Shared DTOs (Completed)
 
 ---
 
@@ -15,7 +15,7 @@
 | **2** | Authentication and Authorization | Completed |
 | **3** | Event and Venue Management | Completed |
 | **4** | Seat Inventory Management | Completed |
-| **5** | Booking and Reservation Engine | Pending |
+| **5** | Booking and Reservation Engine | In Progress |
 | **6** | Payment Integration | Pending |
 | **7** | Asynchronous Messaging and Notifications | Pending |
 | **8** | Caching and Performance Optimization | Pending |
@@ -165,6 +165,13 @@
   - Documented Seat Inventory & Pricing API endpoints, RBAC visibility rules, state machine, and concurrency guarantees in `docs/api/inventory.md` and updated `docs/api/README.md`.
   - Verified live Docker containers (`eventx-postgres`, `eventx-redis`, `eventx-rabbitmq` healthy), Prisma schema (`4` migrations up to date on PostgreSQL `5433`), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, full monorepo `pnpm build` (`shared-types`, `api`, `web`), and `pnpm test` (`52/52` passing across `16` files).
 
+- **[Phase 5 — Task 5.1]**
+  - Added `BookingStatus`, `Booking` (`bookings`), `BookingItem` (`booking_items`), and `IdempotencyKey` (`idempotency_keys`) models plus `EventSeat.heldByBooking` relation to `prisma/schema.prisma`.
+  - Applied migration `20261210100038_add_bookings_and_idempotency` on Docker PostgreSQL (`5433`) and regenerated Prisma Client.
+  - Added `RESERVATION_HOLD_TTL_SECONDS` and `HOLD_EXPIRY_SWEEP_INTERVAL_MS` to `apps/api/src/config/env.ts`, `.env.example`, and test configs.
+  - Added shared booking DTOs in `packages/shared-types/src/booking.ts` and exported from `packages/shared-types`.
+  - Verified `@eventx/shared-types` build, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`52/52` passing across `16` test files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -185,6 +192,13 @@
 
 - None — Phase 4 deliverables and verification gates are complete.
 
+## Pending Tasks (Phase 5)
+
+- **[Phase 5 — Task 5.2]** Implement `bookings` module (`POST /bookings` with `ORDER BY id ASC FOR UPDATE` + idempotency + Redis tracking, `GET /bookings`, `GET /bookings/:id`, `POST /bookings/:id/cancel`).
+- **[Phase 5 — Task 5.3]** Implement `booking-expiry.worker.ts` (`FOR UPDATE SKIP LOCKED`) + concurrency, idempotency, and stale-expiry PostgreSQL tests.
+- **[Phase 5 — Task 5.4]** Implement frontend checkout hold CTA, countdown view (`/bookings/[id]`), and booking history (`/bookings`).
+- **[Phase 5 — Task 5.5]** Add `docs/api/bookings.md`, `docs/diagrams/booking-flow.md`, live build/smoke verification, and close Phase 5.
+
 ---
 
 ## Technical Decisions Logged So Far
@@ -204,4 +218,4 @@
 
 ## Next Recommended Task
 
-- **Phase 5 — Booking and Reservation Engine**: Awaiting explicit user approval for the Phase 5 execution plan (temporary seat holds via Redis + authoritative PostgreSQL row-level locking, expiration cleanup worker, idempotency keys, and checkout reservation flow).
+- **Phase 5 — Task 5.2**: Implement the `bookings` backend module (`booking.types.ts`, `booking.schema.ts`, `booking.repository.ts`, `booking.service.ts`, `booking.controller.ts`, `booking.routes.ts`) with atomic multi-seat reservation (`ORDER BY id ASC FOR UPDATE`), `Idempotency-Key` enforcement, Redis ephemeral hold tracking, booking lookup/history, and cancellation.

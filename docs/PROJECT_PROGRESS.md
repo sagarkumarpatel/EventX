@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-10
-**Current Phase**: Phase 2 — Authentication and Authorization (Completed)
-**Current Subtask**: Task 2.5 — Auth Flow Sequence Diagram, API Docs & Phase 2 Verification (Completed)
+**Current Phase**: Phase 3 — Event and Venue Management (In Progress)
+**Current Subtask**: Task 3.1 — Venues & Events Schema Migration and Shared DTOs (Completed)
 
 ---
 
@@ -13,7 +13,7 @@
 | **0** | Architecture and Project Planning | Completed |
 | **1** | Project Foundation and Infrastructure | Completed |
 | **2** | Authentication and Authorization | Completed |
-| **3** | Event and Venue Management | Ready for Approval |
+| **3** | Event and Venue Management | In Progress |
 | **4** | Seat Inventory Management | Pending |
 | **5** | Booking and Reservation Engine | Pending |
 | **6** | Payment Integration | Pending |
@@ -109,6 +109,12 @@
   - Created `docs/api/auth.md` documenting all `/api/v1/auth/*` and `/api/v1/users/*` endpoints, DTOs, cookie attributes, rate limits, and status codes.
   - Verified full workspace `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test` (`35/35` passing across `11` files), and live end-to-end HTTP smoke flow against Docker Postgres/Redis/RabbitMQ (`register` `201` -> `/users/me` `200` -> `/auth/refresh` `200` -> `/auth/logout` `200`, plus `/login`, `/register`, `/profile` `200`).
 
+- **[Phase 3 — Task 3.1]**
+  - Added `EventStatus` enum (`DRAFT`, `PUBLISHED`, `CANCELLED`), `Venue` (`venues`), `VenueSeat` (`venue_seats` with unique `(venue_id, section, row_label, seat_number)`), and `Event` (`events` with unique `slug` and search/status indexes) to `prisma/schema.prisma`.
+  - Applied migration `20261210070057_add_venues_and_events` against Docker PostgreSQL (`5433`) and regenerated Prisma Client.
+  - Added shared venue & event DTOs in `packages/shared-types/src/venue.ts` and `packages/shared-types/src/event.ts`.
+  - Verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`35/35` passing across `11` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -121,9 +127,12 @@
 
 - None — Phase 2 deliverables and verification gates are complete.
 
-## Pending Tasks (Phase 3 — Awaiting Explicit Approval)
+## Pending Tasks (Phase 3)
 
-- **[Phase 3]** Event and Venue Management (venues, seating layouts, event CRUD, publish/cancel lifecycle, search, filtering, pagination, organizer ownership checks).
+- **[Phase 3 — Task 3.2]** Implement `venues` module (venue CRUD, batch seating layout creation, ownership/RBAC checks, integration tests).
+- **[Phase 3 — Task 3.3]** Implement `events` module (event CRUD, publish/cancel lifecycle validations, search/filter/pagination, organizer endpoints, integration tests).
+- **[Phase 3 — Task 3.4]** Implement frontend `/events`, `/events/[slug]`, and `/organizer` pages in `apps/web`.
+- **[Phase 3 — Task 3.5]** Add `/venues` & `/events` API docs (`docs/api/venues-events.md`), live smoke check, and close Phase 3.
 
 ---
 
@@ -144,4 +153,4 @@
 
 ## Next Recommended Task
 
-- **Phase 3 — Execution Plan & Task 3.1**: Upon explicit approval to begin Phase 3, present the Phase 3 execution plan (venues, venue seats, events schema & modular endpoints) before writing code.
+- **Phase 3 — Task 3.2**: Implement the `venues` module (`apps/api/src/modules/venues/`) with venue CRUD, batch physical seating layout management, RBAC & ownership enforcement, and live PostgreSQL integration tests.

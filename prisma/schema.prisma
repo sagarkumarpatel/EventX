@@ -14,6 +14,12 @@ enum UserRole {
   ADMIN
 }
 
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+}
+
 model User {
   id            String         @id @default(uuid()) @db.Uuid
   email         String         @unique @db.VarChar(255)
@@ -24,6 +30,8 @@ model User {
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   refreshTokens RefreshToken[]
+  venues        Venue[]
+  events        Event[]
 
   @@map("users")
 }
@@ -46,4 +54,64 @@ model RefreshToken {
   @@index([familyId])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+model Venue {
+  id            String      @id @default(uuid()) @db.Uuid
+  ownerId       String      @map("owner_id") @db.Uuid
+  name          String      @db.VarChar(200)
+  city          String      @db.VarChar(120)
+  address       String      @db.VarChar(300)
+  totalCapacity Int         @map("total_capacity")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner  User        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  seats  VenueSeat[]
+  events Event[]
+
+  @@index([ownerId])
+  @@index([city])
+  @@map("venues")
+}
+
+model VenueSeat {
+  id           String   @id @default(uuid()) @db.Uuid
+  venueId      String   @map("venue_id") @db.Uuid
+  section      String   @db.VarChar(60)
+  rowLabel     String   @map("row_label") @db.VarChar(30)
+  seatNumber   String   @map("seat_number") @db.VarChar(30)
+  seatCategory String   @map("seat_category") @db.VarChar(60)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@unique([venueId, section, rowLabel, seatNumber])
+  @@index([venueId])
+  @@map("venue_seats")
+}
+
+model Event {
+  id          String      @id @default(uuid()) @db.Uuid
+  organizerId String      @map("organizer_id") @db.Uuid
+  venueId     String      @map("venue_id") @db.Uuid
+  title       String      @db.VarChar(200)
+  slug        String      @unique @db.VarChar(240)
+  description String      @db.Text
+  category    String      @db.VarChar(80)
+  imageUrl    String?     @map("image_url") @db.VarChar(500)
+  status      EventStatus @default(DRAFT)
+  startsAt    DateTime    @map("starts_at") @db.Timestamptz(3)
+  endsAt      DateTime    @map("ends_at") @db.Timestamptz(3)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organizer User  @relation(fields: [organizerId], references: [id], onDelete: Restrict)
+  venue     Venue @relation(fields: [venueId], references: [id], onDelete: Restrict)
+
+  @@index([organizerId])
+  @@index([venueId])
+  @@index([status, startsAt])
+  @@index([category, status])
+  @@map("events")
 }

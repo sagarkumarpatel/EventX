@@ -3,3 +3,4 @@ export * from './api';
 export * from './auth';
 export * from './venue';
 export * from './event';
+export * from './inventory';

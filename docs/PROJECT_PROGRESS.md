@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-10
-**Current Phase**: Phase 3 — Event and Venue Management (Completed)
-**Current Subtask**: Task 3.5 — API Docs, Live End-to-End Smoke Verification & Phase 3 Closure (Completed)
+**Current Phase**: Phase 4 — Seat Inventory Management (In Progress)
+**Current Subtask**: Task 4.1 — Inventory Schema Migration & Shared DTOs (Completed)
 
 ---
 
@@ -14,7 +14,7 @@
 | **1** | Project Foundation and Infrastructure | Completed |
 | **2** | Authentication and Authorization | Completed |
 | **3** | Event and Venue Management | Completed |
-| **4** | Seat Inventory Management | Ready for Approval |
+| **4** | Seat Inventory Management | In Progress |
 | **5** | Booking and Reservation Engine | Pending |
 | **6** | Payment Integration | Pending |
 | **7** | Asynchronous Messaging and Notifications | Pending |
@@ -135,6 +135,12 @@
   - Created `docs/api/venues-events.md` documenting all `/api/v1/venues/*` and `/api/v1/events/*` endpoints, RBAC rules, lifecycle transitions, search/filter params, and status codes.
   - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test` (`43/43` passing across `14` files), and live end-to-end Phase 3 smoke flow (`/events` & `/organizer` `200` -> create venue `201` -> add seats `201` -> create event `201` -> publish `200` -> public search `200` & `/events/[slug]` `200` -> cleanup).
 
+- **[Phase 4 — Task 4.1]**
+  - Added `SeatStatus` enum (`AVAILABLE`, `HELD`, `BOOKED`, `BLOCKED`), `EventPricingTier` (`event_pricing_tiers` with unique `(event_id, seat_category)`), and `EventSeat` (`event_seats` with unique `(event_id, venue_seat_id)`) to `prisma/schema.prisma`.
+  - Applied migration `20261210083156_add_event_seat_inventory` against Docker PostgreSQL (`5433`) and regenerated Prisma Client.
+  - Added shared inventory & pricing DTOs in `packages/shared-types/src/inventory.ts`.
+  - Verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`43/43` passing across `14` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -151,9 +157,12 @@
 
 - None — Phase 3 deliverables and verification gates are complete.
 
-## Pending Tasks (Phase 4 — Awaiting Explicit Approval)
+## Pending Tasks (Phase 4)
 
-- **[Phase 4]** Seat Inventory Management (`event_seats` schema & unique constraints, pricing tiers, inventory initialization on publish, availability APIs, seat state rules, UI seat grid).
+- **[Phase 4 — Task 4.2]** Implement `inventory` module (pricing config, atomic `event_seats` initialization inside `publishEvent`, availability API, seat blocking) + tests.
+- **[Phase 4 — Task 4.3]** Add inventory concurrency, multi-event isolation, and pricing edge-case integration tests.
+- **[Phase 4 — Task 4.4]** Implement frontend `<SeatAvailabilityGrid />` on `/events/[slug]` and pricing/seat controls on `/organizer`.
+- **[Phase 4 — Task 4.5]** Add `docs/api/inventory.md`, live smoke verification, and close Phase 4.
 
 ---
 
@@ -174,4 +183,4 @@
 
 ## Next Recommended Task
 
-- **Phase 4 — Execution Plan & Task 4.1**: Upon explicit approval to begin Phase 4, present the Phase 4 execution plan (`event_seats` inventory model, pricing configuration, publish initialization, availability APIs) before writing code.
+- **Phase 4 — Task 4.2**: Implement `apps/api/src/modules/inventory/` (pricing configuration, atomic `event_seats` initialization inside `EventService.publishEvent` `FOR UPDATE` transaction, availability APIs, `AVAILABLE <-> BLOCKED` transitions) and Supertest + PostgreSQL tests.

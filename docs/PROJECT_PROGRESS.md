@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 5 — Booking and Reservation Engine (In Progress)
-**Current Subtask**: Task 5.1 — Booking, BookingItem & IdempotencyKey Schema, Env & Shared DTOs (Completed)
+**Current Subtask**: Task 5.2 — Bookings Module, Row Locking, Idempotency & Redis Hold Tracking (Completed)
 
 ---
 
@@ -172,6 +172,12 @@
   - Added shared booking DTOs in `packages/shared-types/src/booking.ts` and exported from `packages/shared-types`.
   - Verified `@eventx/shared-types` build, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`52/52` passing across `16` test files).
 
+- **[Phase 5 — Task 5.2]**
+  - Implemented `apps/api/src/modules/bookings/` (`booking.types.ts`, `booking.schema.ts`, `booking.repository.ts`, `booking.service.ts`, `booking.controller.ts`, `booking.routes.ts`) and mounted `/api/v1/bookings` in `apps/api/src/app.ts`.
+  - Implemented atomic multi-seat reservations (`POST /api/v1/bookings`) using PostgreSQL advisory lock per idempotency tuple, deterministic `ORDER BY id ASC FOR UPDATE` row locking, backend-only minor-unit total calculation, `Idempotency-Key` response replay & mismatch rejection (`409`), and fail-open Redis hold coordination (`hold:booking:<id>`).
+  - Implemented `GET /api/v1/bookings`, `GET /api/v1/bookings/:id` (owner/admin authorization), and `POST /api/v1/bookings/:id/cancel` releasing `HELD -> AVAILABLE`.
+  - Configured `singleFork: true` in `apps/api/vitest.config.ts` and added PostgreSQL integration tests in `booking.test.ts` (`55/55` workspace tests passing across `17` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -194,7 +200,6 @@
 
 ## Pending Tasks (Phase 5)
 
-- **[Phase 5 — Task 5.2]** Implement `bookings` module (`POST /bookings` with `ORDER BY id ASC FOR UPDATE` + idempotency + Redis tracking, `GET /bookings`, `GET /bookings/:id`, `POST /bookings/:id/cancel`).
 - **[Phase 5 — Task 5.3]** Implement `booking-expiry.worker.ts` (`FOR UPDATE SKIP LOCKED`) + concurrency, idempotency, and stale-expiry PostgreSQL tests.
 - **[Phase 5 — Task 5.4]** Implement frontend checkout hold CTA, countdown view (`/bookings/[id]`), and booking history (`/bookings`).
 - **[Phase 5 — Task 5.5]** Add `docs/api/bookings.md`, `docs/diagrams/booking-flow.md`, live build/smoke verification, and close Phase 5.
@@ -218,4 +223,4 @@
 
 ## Next Recommended Task
 
-- **Phase 5 — Task 5.2**: Implement the `bookings` backend module (`booking.types.ts`, `booking.schema.ts`, `booking.repository.ts`, `booking.service.ts`, `booking.controller.ts`, `booking.routes.ts`) with atomic multi-seat reservation (`ORDER BY id ASC FOR UPDATE`), `Idempotency-Key` enforcement, Redis ephemeral hold tracking, booking lookup/history, and cancellation.
+- **Phase 5 — Task 5.3**: Implement `booking-expiry.worker.ts` (`FOR UPDATE SKIP LOCKED` sweep with graceful shutdown in `server.ts`) and expand `booking.test.ts` with high-concurrency seat contention, deadlock-free multi-seat overlap, and stale expiry safety tests.

@@ -18,6 +18,11 @@ import { AuthController } from './modules/auth/auth.controller';
 import { AuthRepository } from './modules/auth/auth.repository';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { AuthService } from './modules/auth/auth.service';
+import { BookingController } from './modules/bookings/booking.controller';
+import { BookingRepository } from './modules/bookings/booking.repository';
+import { createBookingsRouter } from './modules/bookings/booking.routes';
+import { BookingService } from './modules/bookings/booking.service';
+import type { RedisHoldTracker } from './modules/bookings/booking.types';
 import { EventController } from './modules/events/event.controller';
 import { EventRepository } from './modules/events/event.repository';
 import { createEventsRouter } from './modules/events/event.routes';
@@ -43,7 +48,7 @@ export interface CreateAppOptions {
   logger?: Logger;
   readinessProbes?: ReadinessProbes;
   prisma?: PrismaClient;
-  redis?: RedisRateLimitClient;
+  redis?: RedisRateLimitClient & RedisHoldTracker;
   authRateLimitMax?: number;
 }
 
@@ -133,6 +138,16 @@ export function createApp(options: CreateAppOptions): Express {
     const eventService = new EventService(eventRepo, inventoryService);
     const eventController = new EventController(eventService);
     app.use('/api/v1/events', createEventsRouter(eventController, authenticate));
+
+    const bookingRepo = new BookingRepository(prisma);
+    const bookingService = new BookingService(
+      bookingRepo,
+      { holdTtlSeconds: env.RESERVATION_HOLD_TTL_SECONDS },
+      redis,
+      logger,
+    );
+    const bookingController = new BookingController(bookingService);
+    app.use('/api/v1/bookings', createBookingsRouter(bookingController, authenticate));
   }
 
   app.use(notFoundHandler);

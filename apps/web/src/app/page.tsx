@@ -1,12 +1,13 @@
+import Link from 'next/link';
 import { ApiStatusCard } from '@/components/api-status-card';
 
 export default function HomePage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center px-6 py-12">
+    <main className="mx-auto flex min-h-[calc(100vh-65px)] max-w-4xl flex-col justify-center px-6 py-12">
       <div className="space-y-8">
         <header className="space-y-3">
           <span className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-            Phase 1 Foundation
+            Phase 2 Auth Ready
           </span>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
             EventX Ticket Booking Platform
@@ -15,6 +16,20 @@ export default function HomePage() {
             High-concurrency event discovery and atomic seat reservation system powered by Next.js,
             Express, PostgreSQL, Redis, and RabbitMQ.
           </p>
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Link
+              href="/register"
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700"
+            >
+              Get started
+            </Link>
+            <Link
+              href="/login"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Sign in
+            </Link>
+          </div>
         </header>
 
         <ApiStatusCard />

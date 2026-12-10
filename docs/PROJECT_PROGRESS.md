@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 2 — Authentication and Authorization (In Progress)
-**Current Subtask**: Task 2.3 — Auth & Users Backend Modules + PostgreSQL Integration Tests (Completed)
+**Current Subtask**: Task 2.4 — Frontend Auth UI, Session Restoration & Silent Refresh (Completed)
 
 ---
 
@@ -98,6 +98,12 @@
   - Wired both modules + Redis auth rate limiter into `app.ts` and `server.ts`.
   - Verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`33` tests passing across `11` test files, including live PostgreSQL integration tests).
 
+- **[Phase 2 — Task 2.4]**
+  - Extended `apps/web/src/lib/api-client.ts` with in-memory JWT access token handling and single-flight deduplicated `/auth/refresh` retry on `401`.
+  - Created `apps/web/src/lib/auth-api.ts` and `AuthProvider` (`src/providers/auth-provider.tsx`) for session restoration, login/register, and cache-clearing logout.
+  - Built `Navbar` (`src/components/navbar.tsx`), `/login`, `/register`, and protected `/profile` pages using React Hook Form + Zod.
+  - Added silent-refresh & token-clearing tests in `apps/web/src/lib/api-client.test.ts` and verified `next build` (7 static pages), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`35` tests passing across `11` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -108,7 +114,6 @@
 
 ## Pending Tasks (Phase 2)
 
-- **[Phase 2 — Task 2.4]** Implement frontend `/login`, `/register`, `/profile`, and silent refresh session flow in `apps/web`.
 - **[Phase 2 — Task 2.5]** Add Auth Flow Sequence Diagram (`docs/diagrams/auth-flow.md`), API docs (`docs/api/auth.md`), and close Phase 2.
 
 ---
@@ -130,4 +135,4 @@
 
 ## Next Recommended Task
 
-- **Phase 2 — Task 2.4**: Build the Next.js frontend auth flow (`/login`, `/register`, protected `/profile`, and `AuthProvider` with automatic access-token refresh on `401`).
+- **Phase 2 — Task 2.5**: Document the Auth Flow Sequence Diagram (`docs/diagrams/auth-flow.md`), Auth & Users API reference (`docs/api/auth.md`), and close Phase 2 for review before Phase 3.

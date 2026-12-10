@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 2 — Authentication and Authorization (In Progress)
-**Current Subtask**: Task 2.1 — Auth Schema Migration, Env Config & Shared Auth DTOs (Completed)
+**Current Subtask**: Task 2.2 — Crypto, JWT, RBAC & Rate-Limit Primitives (Completed)
 
 ---
 
@@ -87,6 +87,11 @@
   - Added shared auth DTOs in `packages/shared-types/src/auth.ts`.
   - Verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`14/14` passing across `5` files).
 
+- **[Phase 2 — Task 2.2]**
+  - Implemented `apps/api/src/shared/crypto.ts` (`bcryptjs` password hashing/verification, random opaque token generation, SHA-256 token hashing) and `apps/api/src/shared/jwt.ts` (`HS256` JWT access token sign/verify with Zod claim validation).
+  - Added Express `Request.user` augmentation (`apps/api/src/types/express.d.ts`), `authenticate` Bearer middleware (`src/middleware/authenticate.ts`), `requireRole` RBAC middleware (`src/middleware/authorize.ts`), `cookie-parser` in `app.ts`, and fail-open Redis rate limiter (`src/middleware/rate-limit.ts`).
+  - Verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`25` tests passing across `9` test files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -97,7 +102,6 @@
 
 ## Pending Tasks (Phase 2)
 
-- **[Phase 2 — Task 2.2]** Implement crypto/JWT helpers, `authenticate` & `requireRole` RBAC middleware, and Redis-backed auth rate limiter with unit tests.
 - **[Phase 2 — Task 2.3]** Implement `auth` (`register`, `login`, `refresh` with reuse revocation, `logout`) and `users` (`/users/me`, admin `/users`) modules + integration tests.
 - **[Phase 2 — Task 2.4]** Implement frontend `/login`, `/register`, `/profile`, and silent refresh session flow in `apps/web`.
 - **[Phase 2 — Task 2.5]** Add Auth Flow Sequence Diagram (`docs/diagrams/auth-flow.md`), API docs (`docs/api/auth.md`), and close Phase 2.
@@ -121,4 +125,4 @@
 
 ## Next Recommended Task
 
-- **Phase 2 — Task 2.2**: Implement password hashing (bcrypt), SHA-256 token hashing, JWT signing/verification, `authenticate` & `requireRole` RBAC middlewares, and Redis-backed rate limiting with unit tests.
+- **Phase 2 — Task 2.3**: Implement the `auth` (`register`, `login`, `refresh` with token-family reuse revocation, `logout`) and `users` (`/users/me`, admin `/users`) modules with Supertest + PostgreSQL integration tests.

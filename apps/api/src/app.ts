@@ -6,21 +6,39 @@ import helmet from 'helmet';
 import type { Logger } from 'pino';
 import pinoHttp from 'pino-http';
 import type { AppEnv } from './config/env';
+import type { PrismaClient } from './generated/prisma';
+import { createAuthenticateMiddleware } from './middleware/authenticate';
 import { createErrorHandler, notFoundHandler } from './middleware/error-handler';
+import { createRateLimiter, type RedisRateLimitClient } from './middleware/rate-limit';
 import { requestIdMiddleware } from './middleware/request-id';
+import { AuthController } from './modules/auth/auth.controller';
+import { AuthRepository } from './modules/auth/auth.repository';
+import { createAuthRouter } from './modules/auth/auth.routes';
+import { AuthService } from './modules/auth/auth.service';
 import { createHealthRouter } from './modules/health/health.routes';
 import type { ReadinessProbes } from './modules/health/health.types';
+import { UsersController } from './modules/users/users.controller';
+import { UsersRepository } from './modules/users/users.repository';
+import { createUsersRouter } from './modules/users/users.routes';
+import { UsersService } from './modules/users/users.service';
 import { createLogger } from './shared/logger';
 
 export interface CreateAppOptions {
   env: AppEnv;
   logger?: Logger;
   readinessProbes?: ReadinessProbes;
+  prisma?: PrismaClient;
+  redis?: RedisRateLimitClient;
+  authRateLimitMax?: number;
 }
 
+const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const DEFAULT_AUTH_RATE_LIMIT_MAX = 30;
+
 export function createApp(options: CreateAppOptions): Express {
-  const { env, readinessProbes } = options;
+  const { env, readinessProbes, prisma, redis } = options;
   const logger = options.logger ?? createLogger(env.LOG_LEVEL);
+  const isProduction = env.NODE_ENV === 'production';
 
   const app = express();
 
@@ -53,8 +71,38 @@ export function createApp(options: CreateAppOptions): Express {
   app.use('/', healthRouter);
   app.use('/api/v1', healthRouter);
 
+  if (prisma) {
+    const authenticate = createAuthenticateMiddleware(env.JWT_ACCESS_SECRET);
+    const authRateLimiter = createRateLimiter({
+      windowMs: AUTH_RATE_LIMIT_WINDOW_MS,
+      max: options.authRateLimitMax ?? DEFAULT_AUTH_RATE_LIMIT_MAX,
+      redis,
+      logger,
+      prefix: 'rl:auth:',
+    });
+
+    const authRepo = new AuthRepository(prisma);
+    const authService = new AuthService(
+      authRepo,
+      {
+        jwtAccessSecret: env.JWT_ACCESS_SECRET,
+        jwtAccessTtl: env.JWT_ACCESS_TTL,
+        refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS,
+        bcryptRounds: env.BCRYPT_ROUNDS,
+      },
+      logger,
+    );
+    const authController = new AuthController(authService, isProduction);
+    app.use('/api/v1/auth', createAuthRouter(authController, authRateLimiter));
+
+    const usersRepo = new UsersRepository(prisma);
+    const usersService = new UsersService(usersRepo, env.BCRYPT_ROUNDS);
+    const usersController = new UsersController(usersService);
+    app.use('/api/v1/users', createUsersRouter(usersController, authenticate));
+  }
+
   app.use(notFoundHandler);
-  app.use(createErrorHandler(logger, env.NODE_ENV === 'production'));
+  app.use(createErrorHandler(logger, isProduction));
 
   return app;
 }

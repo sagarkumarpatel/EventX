@@ -20,7 +20,7 @@ function bootstrap(): void {
     logger,
   });
 
-  const app = createApp({ env, logger, readinessProbes });
+  const app = createApp({ env, logger, readinessProbes, prisma, redis });
 
   const server = app.listen(env.API_PORT, () => {
     logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, 'EventX API server started');

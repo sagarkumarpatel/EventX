@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 1 — Project Foundation and Infrastructure (In Progress)
-**Current Subtask**: Task 1.1 — Monorepo, Shared Config & Shared Types (Completed)
+**Current Subtask**: Task 1.2 — Docker Compose & Environment Template (Config Verified; Live Daemon Pending Docker Desktop)
 
 ---
 
@@ -50,6 +50,11 @@
   - Created `@eventx/config` (`packages/config`) with strict base and Node TypeScript configs.
   - Created `@eventx/shared-types` (`packages/shared-types`) with domain enums, API response envelopes, readiness types, and a Vitest unit test.
   - Verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` all pass.
+- **[Phase 1 — Task 1.2]**
+  - Created `docker-compose.yml` defining `postgres:16-alpine`, `redis:7-alpine`, and `rabbitmq:3.13-management-alpine` with persistent named volumes, bridge network, and container health checks.
+  - Created `.env.example` and verified local `.env` is ignored by `.gitignore`.
+  - Created `infrastructure/docker/README.md`.
+  - Validated `docker compose config --quiet` and `pnpm format:check`. (Live `docker compose up -d --wait` pending Docker Desktop startup.)
 
 ## Pending Tasks (Phase 0)
 
@@ -57,7 +62,8 @@
 
 ## Pending Tasks (Phase 1)
 
-- **[Phase 1 — Task 1.2]** Set up Docker Compose (PostgreSQL 16, Redis 7, RabbitMQ 3.13) + `.env.example` + health checks.
+- **[Phase 1 — Task 1.2]** Set up Docker Compose (PostgreSQL 16, Redis 7, RabbitMQ 3.13) + `.env.example` + health checks. *(Files & config complete; live container health check pending Docker Desktop startup.)*
+- **[Phase 1 — Task 1.3]** Initialize Express + TypeScript backend (`apps/api`) with Pino logging, request IDs, Zod env validation, error handler, and `/health` + `/ready`.
 - **[Phase 1 — Task 1.3]** Initialize Express + TypeScript backend (`apps/api`) with Pino logging, request IDs, Zod env validation, error handler, and `/health` + `/ready`.
 - **[Phase 1 — Task 1.4]** Configure Prisma ORM (`prisma/schema.prisma`), run initial migration, and verify DB/Redis/RabbitMQ connectivity.
 - **[Phase 1 — Task 1.5]** Initialize Next.js App Router + Tailwind frontend (`apps/web`) and verify backend health integration.
@@ -76,10 +82,10 @@
 
 ## Failed Tests / Known Bugs
 
-- None (code implementation begins in Phase 1).
+- **Docker Desktop not running**: `docker compose up -d --wait` could not connect to `//./pipe/dockerDesktopLinuxEngine`. Start Docker Desktop before Task 1.4 (Prisma migration & live `/ready` check).
 
 ---
 
 ## Next Recommended Task
 
-- **Phase 1 — Task 1.2**: Configure `docker-compose.yml` (PostgreSQL 16, Redis 7, RabbitMQ 3.13 with health checks) and `.env.example`.
+- **Phase 1 — Task 1.3**: Initialize Express + TypeScript backend (`apps/api`) with Pino structured logging, request ID middleware, Zod env validation, centralized error handler, and `/health` + `/ready` endpoints.

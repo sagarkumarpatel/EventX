@@ -1,0 +1,69 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: eventx-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-eventx}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eventx_local_dev_pw}
+      POSTGRES_DB: ${POSTGRES_DB:-eventx}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - eventx_postgres_data:/var/lib/postgresql/data
+    networks:
+      - eventx-network
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-eventx} -d ${POSTGRES_DB:-eventx}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: eventx-redis
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - eventx_redis_data:/data
+    networks:
+      - eventx-network
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: eventx-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-eventx}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-eventx_local_dev_pw}
+    ports:
+      - '${RABBITMQ_PORT:-5672}:5672'
+      - '${RABBITMQ_MANAGEMENT_PORT:-15672}:15672'
+    volumes:
+      - eventx_rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - eventx-network
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+volumes:
+  eventx_postgres_data:
+  eventx_redis_data:
+  eventx_rabbitmq_data:
+
+networks:
+  eventx-network:
+    driver: bridge

@@ -1,0 +1,115 @@
+import type { NextFunction, Request, Response } from 'express';
+import { UnauthorizedError } from '../../shared/errors';
+import { sendSuccess } from '../../shared/response';
+import {
+  createEventSchema,
+  eventIdOrSlugParamSchema,
+  eventIdParamSchema,
+  listOrganizerEventsQuerySchema,
+  listPublicEventsQuerySchema,
+  updateEventSchema,
+} from './event.schema';
+import type { EventService } from './event.service';
+
+export class EventController {
+  constructor(private readonly eventService: EventService) {}
+
+  public listPublic = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const query = listPublicEventsQuerySchema.parse(req.query);
+      const result = await this.eventService.listPublicEvents(query);
+      sendSuccess(res, result.events, 200, result.meta);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public getPublic = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { idOrSlug } = eventIdOrSlugParamSchema.parse(req.params);
+      const event = await this.eventService.getPublicEvent(idOrSlug);
+      sendSuccess(res, event, 200);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public listMine = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+      const query = listOrganizerEventsQuerySchema.parse(req.query);
+      const result = await this.eventService.listOrganizerEvents(req.user, query);
+      sendSuccess(res, result.events, 200, result.meta);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public getManaged = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+      const { id } = eventIdParamSchema.parse(req.params);
+      const event = await this.eventService.getManagedEvent(req.user, id);
+      sendSuccess(res, event, 200);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+      const input = createEventSchema.parse(req.body);
+      const event = await this.eventService.createEvent(req.user, input);
+      sendSuccess(res, event, 201);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+      const { id } = eventIdParamSchema.parse(req.params);
+      const input = updateEventSchema.parse(req.body);
+      const event = await this.eventService.updateEvent(req.user, id, input);
+      sendSuccess(res, event, 200);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public publish = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+      const { id } = eventIdParamSchema.parse(req.params);
+      const event = await this.eventService.publishEvent(req.user, id);
+      sendSuccess(res, event, 200);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public cancel = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+      const { id } = eventIdParamSchema.parse(req.params);
+      const event = await this.eventService.cancelEvent(req.user, id);
+      sendSuccess(res, event, 200);
+    } catch (error) {
+      next(error);
+    }
+  };
+}

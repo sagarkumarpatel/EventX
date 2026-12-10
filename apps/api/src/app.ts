@@ -15,6 +15,10 @@ import { AuthController } from './modules/auth/auth.controller';
 import { AuthRepository } from './modules/auth/auth.repository';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { AuthService } from './modules/auth/auth.service';
+import { EventController } from './modules/events/event.controller';
+import { EventRepository } from './modules/events/event.repository';
+import { createEventsRouter } from './modules/events/event.routes';
+import { EventService } from './modules/events/event.service';
 import { createHealthRouter } from './modules/health/health.routes';
 import type { ReadinessProbes } from './modules/health/health.types';
 import { UsersController } from './modules/users/users.controller';
@@ -108,6 +112,11 @@ export function createApp(options: CreateAppOptions): Express {
     const venueService = new VenueService(venueRepo);
     const venueController = new VenueController(venueService);
     app.use('/api/v1/venues', createVenuesRouter(venueController, authenticate));
+
+    const eventRepo = new EventRepository(prisma);
+    const eventService = new EventService(eventRepo);
+    const eventController = new EventController(eventService);
+    app.use('/api/v1/events', createEventsRouter(eventController, authenticate));
   }
 
   app.use(notFoundHandler);

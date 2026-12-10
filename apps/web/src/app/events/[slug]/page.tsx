@@ -1,8 +1,10 @@
 'use client';
 
+import { EventStatus } from '@eventx/shared-types';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { SeatAvailabilityGrid } from '@/components/seat-availability-grid';
 import { ApiClientError } from '@/lib/api-client';
 import { fetchPublicEvent } from '@/lib/events-api';
 
@@ -114,10 +116,14 @@ export default function EventDetailsPage() {
             </p>
           </div>
 
-          <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-4 text-sm text-indigo-900">
-            <strong>Seat Inventory &amp; Booking (Coming in Phase 4–5):</strong> Interactive seat
-            selection, pricing tiers, and temporary seat holds will attach directly to this event.
-          </div>
+          {event.status === EventStatus.PUBLISHED ? (
+            <SeatAvailabilityGrid eventId={event.id} mode="customer" skipAuthRefresh />
+          ) : (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              Seat inventory is unavailable because this event is currently{' '}
+              <strong>{event.status}</strong>.
+            </div>
+          )}
         </div>
       </article>
     </main>

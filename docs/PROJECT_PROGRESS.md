@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 4 — Seat Inventory Management (In Progress)
-**Current Subtask**: Task 4.3 — Inventory Concurrency, Isolation & Constraint Tests (Completed)
+**Current Subtask**: Task 4.4 — Frontend Seat Availability Grid & Organizer Inventory Controls (Completed)
 
 ---
 
@@ -154,6 +154,13 @@
     - Verified concurrent double-publish race safety (`Promise.all` yields `[200, 400]` and initializes exact seat count with zero duplicate rows).
   - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`47/47` passing across `15` test files).
 
+- **[Phase 4 — Task 4.4]**
+  - Added `apps/web/src/lib/inventory-api.ts` + unit tests in `apps/web/src/lib/inventory-api.test.ts` (`5` tests for natural section/row/seat sorting, minor-unit formatting, integer subtotal calculation, query builder, and tier validation).
+  - Updated `publishEvent` in `apps/web/src/lib/events-api.ts` to optionally submit pricing tiers or default pricing.
+  - Built reusable `<SeatAvailabilityGrid />` (`apps/web/src/components/seat-availability-grid.tsx`) supporting public seat browsing/preview (`customer` mode) and batch `AVAILABLE <-> BLOCKED` management (`organizer` mode) with section/status filters and summary metrics.
+  - Built `<OrganizerInventoryPanel />` (`apps/web/src/components/organizer-inventory-panel.tsx`), replaced the placeholder on `apps/web/src/app/events/[slug]/page.tsx`, and integrated pricing tier & seat controls into `apps/web/src/app/organizer/page.tsx`.
+  - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm --filter @eventx/web build` (`9/9` routes built), and `pnpm test` (`52/52` passing across `16` test files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -172,7 +179,6 @@
 
 ## Pending Tasks (Phase 4)
 
-- **[Phase 4 — Task 4.4]** Implement frontend `<SeatAvailabilityGrid />` on `/events/[slug]` and pricing/seat controls on `/organizer`.
 - **[Phase 4 — Task 4.5]** Add `docs/api/inventory.md`, live smoke verification, and close Phase 4.
 
 ---
@@ -194,4 +200,4 @@
 
 ## Next Recommended Task
 
-- **Phase 4 — Task 4.4**: Implement the interactive `<SeatAvailabilityGrid />` on `/events/[slug]` and organizer pricing/seat controls on `/organizer` in `apps/web`.
+- **Phase 4 — Task 4.5**: Document inventory endpoints and state machine in `docs/api/inventory.md`, run full workspace build + live Docker smoke verification, and close Phase 4.

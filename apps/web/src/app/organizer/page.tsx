@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { OrganizerInventoryPanel } from '@/components/organizer-inventory-panel';
 import { ApiClientError } from '@/lib/api-client';
 import {
   cancelEvent,
@@ -33,6 +34,7 @@ export default function OrganizerPage() {
   const { user, status, isAuthenticated } = useAuth();
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [selectedVenueForSeats, setSelectedVenueForSeats] = useState<string>('');
+  const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
 
   const canManage =
     isAuthenticated && (user?.role === UserRole.ORGANIZER || user?.role === UserRole.ADMIN);
@@ -133,11 +135,12 @@ export default function OrganizerPage() {
   });
 
   const publishMutation = useMutation({
-    mutationFn: publishEvent,
+    mutationFn: (id: string) => publishEvent(id),
     onSuccess: (published) => {
       setFeedback({ type: 'ok', text: `Event "${published.title}" is now PUBLISHED.` });
       void queryClient.invalidateQueries({ queryKey: ['organizer-events'] });
       void queryClient.invalidateQueries({ queryKey: ['public-events'] });
+      void queryClient.invalidateQueries({ queryKey: ['event-seats', published.id] });
     },
     onError: (err) => {
       setFeedback({
@@ -461,54 +464,68 @@ export default function OrganizerPage() {
           <p className="mt-3 text-sm text-slate-600">You have not created any events yet.</p>
         ) : (
           <div className="mt-4 divide-y divide-slate-100">
-            {events.map((evt) => (
-              <div
-                key={evt.id}
-                className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-slate-900">{evt.title}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                        evt.status === EventStatus.PUBLISHED
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : evt.status === EventStatus.CANCELLED
-                            ? 'bg-rose-50 text-rose-700'
-                            : 'bg-amber-50 text-amber-800'
-                      }`}
-                    >
-                      {evt.status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    {evt.venue?.name} ({evt.venue?.city}) ·{' '}
-                    {new Date(evt.startsAt).toLocaleString()}
-                  </p>
-                </div>
+            {events.map((evt) => {
+              const isExpanded = expandedEventId === evt.id;
+              return (
+                <div key={evt.id} className="py-4 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-slate-900">{evt.title}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            evt.status === EventStatus.PUBLISHED
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : evt.status === EventStatus.CANCELLED
+                                ? 'bg-rose-50 text-rose-700'
+                                : 'bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          {evt.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        {evt.venue?.name} ({evt.venue?.city}) ·{' '}
+                        {new Date(evt.startsAt).toLocaleString()}
+                      </p>
+                    </div>
 
-                <div className="flex items-center gap-2">
-                  {evt.status === EventStatus.DRAFT && (
-                    <button
-                      type="button"
-                      onClick={() => publishMutation.mutate(evt.id)}
-                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                    >
-                      Publish
-                    </button>
-                  )}
-                  {evt.status !== EventStatus.CANCELLED && (
-                    <button
-                      type="button"
-                      onClick={() => cancelMutation.mutate(evt.id)}
-                      className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                    >
-                      Cancel
-                    </button>
-                  )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedEventId((current) => (current === evt.id ? null : evt.id))
+                        }
+                        className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        {isExpanded ? 'Hide pricing & seats' : 'Pricing & seats'}
+                      </button>
+
+                      {evt.status === EventStatus.DRAFT && (
+                        <button
+                          type="button"
+                          onClick={() => publishMutation.mutate(evt.id)}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          Publish
+                        </button>
+                      )}
+                      {evt.status !== EventStatus.CANCELLED && (
+                        <button
+                          type="button"
+                          onClick={() => cancelMutation.mutate(evt.id)}
+                          className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {isExpanded && <OrganizerInventoryPanel event={evt} onFeedback={setFeedback} />}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

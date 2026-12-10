@@ -4,6 +4,7 @@ import type {
   EventStatus,
   ListEventsQueryDto,
   PaginationMeta,
+  PricingTierInputDto,
   UpdateEventRequestDto,
 } from '@eventx/shared-types';
 import { z } from 'zod';
@@ -95,9 +96,25 @@ export async function updateEvent(id: string, input: UpdateEventRequestDto): Pro
   return res.data;
 }
 
-export async function publishEvent(id: string): Promise<EventDto> {
+export interface PublishEventPricingOptions {
+  tiers?: PricingTierInputDto[];
+  defaultPriceMinor?: number;
+  currency?: string;
+}
+
+export async function publishEvent(
+  id: string,
+  pricingOptions?: PublishEventPricingOptions,
+): Promise<EventDto> {
+  const hasOptions =
+    pricingOptions !== undefined &&
+    (pricingOptions.tiers !== undefined ||
+      pricingOptions.defaultPriceMinor !== undefined ||
+      pricingOptions.currency !== undefined);
+
   const res = await apiFetch<EventDto>(`/events/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
+    ...(hasOptions ? { body: JSON.stringify(pricingOptions) } : {}),
   });
   return res.data;
 }

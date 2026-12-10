@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-10
-**Current Phase**: Phase 1 — Project Foundation and Infrastructure (In Progress)
-**Current Subtask**: Task 1.5 — Next.js App Router Frontend Foundation (`apps/web`) (Completed)
+**Current Phase**: Phase 1 — Project Foundation and Infrastructure (Code Complete; Live PostgreSQL Migration Pending)
+**Current Subtask**: Task 1.6 — Root Documentation, Scripts & Live Smoke Verification (Completed with PostgreSQL Caveat)
 
 ---
 
@@ -72,14 +72,21 @@
   - Added Vitest unit tests (`src/lib/api-client.test.ts`) with `@` alias resolution (`vitest.config.ts`).
   - Verified `next build` (`✓ Compiled successfully`, 4/4 static pages), `pnpm -r typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm list -r --depth 0`, and `pnpm test` (`14` tests passing across `5` test files).
 
+- **[Phase 1 — Task 1.6]**
+  - Created root `README.md` and directory scaffolds (`infrastructure/nginx/README.md`, `infrastructure/monitoring/README.md`, `docs/api/README.md`, `docs/architecture/README.md`, `tests/integration/README.md`, `tests/load/README.md`).
+  - Added convenience scripts in `package.json` (`dev:api`, `dev:web`, `infra:up`, `infra:down`, `infra:ps`).
+  - Started `eventx-redis` (`redis:7-alpine`) and `eventx-rabbitmq` (`rabbitmq:3.13-management-alpine`) in Docker; both passed container health checks.
+  - Ran full workspace verification (`pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test`: `14/14` passing across `5` files) and live HTTP smoke checks (`GET /health` -> `200`, `GET /ready` -> `503` reporting `redis: up`, `rabbitmq: up`, `postgres: down`, `GET http://localhost:3000/` -> `200`).
+  - Remaining Phase 1 gate: configure PostgreSQL (either local Windows `postgresql-x64-18` on `5432` or Docker `postgres:16-alpine` on `5433`) and run `pnpm db:migrate -- --name init`.
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
 
 ## Pending Tasks (Phase 1)
 
-- **[Phase 1 — Task 1.2 & 1.4 Live Infra Gate]** Start Docker Desktop, run `docker compose up -d --wait`, run `pnpm db:migrate -- --name init`, and verify live `GET /ready` against PostgreSQL, Redis, and RabbitMQ.
-- **[Phase 1 — Task 1.6]** Finalize root scripts, `README.md`, and Phase 1 end-to-end verification (Docker + DB migration + backend + frontend).
+- **[Phase 1 — Live PostgreSQL Gate]** Resolve PostgreSQL connectivity (use local `postgresql-x64-18` with an `eventx` DB/user in `.env`, or set `POSTGRES_PORT=5433` in `.env` and finish pulling `postgres:16-alpine`), run `pnpm db:migrate -- --name init`, and confirm `GET /ready` returns `200 OK` with `postgres: "up"`.
+- **[Phase 2]** Authentication and Authorization (pending Phase 1 closure & explicit approval).
 
 ---
 
@@ -94,10 +101,10 @@
 
 ## Failed Tests / Known Bugs
 
-- **Docker Desktop not running**: `docker compose up -d --wait` could not connect to `//./pipe/dockerDesktopLinuxEngine`. Start Docker Desktop before Task 1.4 (Prisma migration & live `/ready` check).
+- **PostgreSQL container image pull stalled & port 5432 in use**: Local Windows service `postgresql-x64-18` already occupies port `5432`, and pulling `postgres:16-alpine` (~85 MB layer on ~46 KiB/s network) stalled before completing. Because of this, `prisma migrate dev --name init` has not yet been applied to a live database (`GET /ready` accurately reports `postgres: "down"` while `redis: "up"` and `rabbitmq: "up"`).
 
 ---
 
 ## Next Recommended Task
 
-- **Phase 1 — Task 1.6**: Upon review and approval, finalize `README.md`, workspace directories/scripts, and run live Docker + Prisma migration + backend + frontend end-to-end verification to close Phase 1.
+- **Complete Phase 1 PostgreSQL Gate**: Point `.env` `DATABASE_URL` to a ready PostgreSQL instance (local `eventx` DB on `5432` or Docker `postgres:16-alpine` on `5433`), run `pnpm db:migrate -- --name init`, verify `GET /ready` returns `200 OK`, and then approve starting **Phase 2 (Authentication & Authorization)**.

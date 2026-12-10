@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-10
-**Current Phase**: Phase 2 — Authentication and Authorization (In Progress)
-**Current Subtask**: Task 2.4 — Frontend Auth UI, Session Restoration & Silent Refresh (Completed)
+**Current Phase**: Phase 2 — Authentication and Authorization (Completed)
+**Current Subtask**: Task 2.5 — Auth Flow Sequence Diagram, API Docs & Phase 2 Verification (Completed)
 
 ---
 
@@ -12,8 +12,8 @@
 | :---: | :--- | :--- |
 | **0** | Architecture and Project Planning | Completed |
 | **1** | Project Foundation and Infrastructure | Completed |
-| **2** | Authentication and Authorization | In Progress |
-| **3** | Event and Venue Management | Pending |
+| **2** | Authentication and Authorization | Completed |
+| **3** | Event and Venue Management | Ready for Approval |
 | **4** | Seat Inventory Management | Pending |
 | **5** | Booking and Reservation Engine | Pending |
 | **6** | Payment Integration | Pending |
@@ -104,6 +104,11 @@
   - Built `Navbar` (`src/components/navbar.tsx`), `/login`, `/register`, and protected `/profile` pages using React Hook Form + Zod.
   - Added silent-refresh & token-clearing tests in `apps/web/src/lib/api-client.test.ts` and verified `next build` (7 static pages), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`35` tests passing across `11` files).
 
+- **[Phase 2 — Task 2.5]**
+  - Created `docs/diagrams/auth-flow.md` (Mermaid sequence diagrams for registration/login, single-flight refresh rotation, token-family reuse revocation, and logout).
+  - Created `docs/api/auth.md` documenting all `/api/v1/auth/*` and `/api/v1/users/*` endpoints, DTOs, cookie attributes, rate limits, and status codes.
+  - Verified full workspace `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test` (`35/35` passing across `11` files), and live end-to-end HTTP smoke flow against Docker Postgres/Redis/RabbitMQ (`register` `201` -> `/users/me` `200` -> `/auth/refresh` `200` -> `/auth/logout` `200`, plus `/login`, `/register`, `/profile` `200`).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -114,7 +119,11 @@
 
 ## Pending Tasks (Phase 2)
 
-- **[Phase 2 — Task 2.5]** Add Auth Flow Sequence Diagram (`docs/diagrams/auth-flow.md`), API docs (`docs/api/auth.md`), and close Phase 2.
+- None — Phase 2 deliverables and verification gates are complete.
+
+## Pending Tasks (Phase 3 — Awaiting Explicit Approval)
+
+- **[Phase 3]** Event and Venue Management (venues, seating layouts, event CRUD, publish/cancel lifecycle, search, filtering, pagination, organizer ownership checks).
 
 ---
 
@@ -135,4 +144,4 @@
 
 ## Next Recommended Task
 
-- **Phase 2 — Task 2.5**: Document the Auth Flow Sequence Diagram (`docs/diagrams/auth-flow.md`), Auth & Users API reference (`docs/api/auth.md`), and close Phase 2 for review before Phase 3.
+- **Phase 3 — Execution Plan & Task 3.1**: Upon explicit approval to begin Phase 3, present the Phase 3 execution plan (venues, venue seats, events schema & modular endpoints) before writing code.

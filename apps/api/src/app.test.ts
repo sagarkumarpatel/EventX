@@ -8,9 +8,13 @@ const testEnv: AppEnv = {
   API_PORT: 4000,
   LOG_LEVEL: 'silent',
   CORS_ORIGIN: 'http://localhost:3000',
-  DATABASE_URL: 'postgresql://eventx:pw@localhost:5432/eventx',
+  DATABASE_URL: 'postgresql://eventx:pw@localhost:5433/eventx',
   REDIS_URL: 'redis://localhost:6379',
   RABBITMQ_URL: 'amqp://eventx:pw@localhost:5672',
+  JWT_ACCESS_SECRET: 'test-jwt-access-secret-minimum-32-chars',
+  JWT_ACCESS_TTL: '15m',
+  REFRESH_TOKEN_TTL_DAYS: 7,
+  BCRYPT_ROUNDS: 4,
 };
 
 describe('EventX API core endpoints & middleware', () => {

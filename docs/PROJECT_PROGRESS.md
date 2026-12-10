@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-10
-**Current Phase**: Phase 1 — Project Foundation and Infrastructure (Completed)
-**Current Subtask**: Phase 1 PostgreSQL Gate & Live Readiness Verification (Completed)
+**Current Phase**: Phase 2 — Authentication and Authorization (In Progress)
+**Current Subtask**: Task 2.1 — Auth Schema Migration, Env Config & Shared Auth DTOs (Completed)
 
 ---
 
@@ -12,7 +12,7 @@
 | :---: | :--- | :--- |
 | **0** | Architecture and Project Planning | Completed |
 | **1** | Project Foundation and Infrastructure | Completed |
-| **2** | Authentication and Authorization | Ready for Approval |
+| **2** | Authentication and Authorization | In Progress |
 | **3** | Event and Venue Management | Pending |
 | **4** | Seat Inventory Management | Pending |
 | **5** | Booking and Reservation Engine | Pending |
@@ -80,6 +80,13 @@
   - Applied initial Prisma migration `20261210062412_init` (`prisma/migrations/20261210062412_init/migration.sql`).
   - Verified live HTTP smoke checks: `GET /health` -> `200`, `GET /ready` -> `200 OK` (`postgres: up`, `redis: up`, `rabbitmq: up`), and `GET http://localhost:3000/` -> `200`.
 
+- **[Phase 2 — Task 2.1]**
+  - Added `RefreshToken` (`refresh_tokens`) model and relation on `User` in `prisma/schema.prisma` (`token_hash` unique 64-char SHA-256 hex, `family_id`, `replaced_by_id`, `revoked_at`, `expires_at`, indexes on `user_id`, `family_id`, `expires_at`).
+  - Applied migration `20261210063656_add_refresh_tokens` against Docker PostgreSQL (`5433`) and regenerated Prisma Client.
+  - Extended `apps/api/src/config/env.ts`, `.env.example`, and local `.env` with `JWT_ACCESS_SECRET` (min 32 chars), `JWT_ACCESS_TTL`, `REFRESH_TOKEN_TTL_DAYS`, and `BCRYPT_ROUNDS`.
+  - Added shared auth DTOs in `packages/shared-types/src/auth.ts`.
+  - Verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`14/14` passing across `5` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -88,9 +95,12 @@
 
 - None — Phase 1 deliverables and live verification gates are complete.
 
-## Pending Tasks (Phase 2 — Awaiting Explicit Approval)
+## Pending Tasks (Phase 2)
 
-- **[Phase 2]** Authentication and Authorization (registration, login, logout, Argon2/bcrypt, JWT + rotating hashed refresh tokens, RBAC, profile management, rate limiting).
+- **[Phase 2 — Task 2.2]** Implement crypto/JWT helpers, `authenticate` & `requireRole` RBAC middleware, and Redis-backed auth rate limiter with unit tests.
+- **[Phase 2 — Task 2.3]** Implement `auth` (`register`, `login`, `refresh` with reuse revocation, `logout`) and `users` (`/users/me`, admin `/users`) modules + integration tests.
+- **[Phase 2 — Task 2.4]** Implement frontend `/login`, `/register`, `/profile`, and silent refresh session flow in `apps/web`.
+- **[Phase 2 — Task 2.5]** Add Auth Flow Sequence Diagram (`docs/diagrams/auth-flow.md`), API docs (`docs/api/auth.md`), and close Phase 2.
 
 ---
 
@@ -111,4 +121,4 @@
 
 ## Next Recommended Task
 
-- **Phase 2 — Task 2.1**: Upon user approval to begin Phase 2, plan and implement the `auth` & `users` schema migration (`refresh_tokens`) and password/token security primitives.
+- **Phase 2 — Task 2.2**: Implement password hashing (bcrypt), SHA-256 token hashing, JWT signing/verification, `authenticate` & `requireRole` RBAC middlewares, and Redis-backed rate limiting with unit tests.

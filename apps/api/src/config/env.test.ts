@@ -7,23 +7,30 @@ describe('parseEnv', () => {
     API_PORT: '4000',
     LOG_LEVEL: 'silent',
     CORS_ORIGIN: 'http://localhost:3000',
-    DATABASE_URL: 'postgresql://eventx:pw@localhost:5432/eventx',
+    DATABASE_URL: 'postgresql://eventx:pw@localhost:5433/eventx',
     REDIS_URL: 'redis://localhost:6379',
     RABBITMQ_URL: 'amqp://eventx:pw@localhost:5672',
+    JWT_ACCESS_SECRET: 'test-jwt-access-secret-minimum-32-chars',
+    JWT_ACCESS_TTL: '15m',
+    REFRESH_TOKEN_TTL_DAYS: '7',
+    BCRYPT_ROUNDS: '4',
   };
 
   it('parses valid environment configuration', () => {
     const parsed = parseEnv(validEnv);
     expect(parsed.API_PORT).toBe(4000);
     expect(parsed.NODE_ENV).toBe('test');
+    expect(parsed.REFRESH_TOKEN_TTL_DAYS).toBe(7);
+    expect(parsed.BCRYPT_ROUNDS).toBe(4);
   });
 
-  it('throws descriptive error when required variables are invalid or missing', () => {
+  it('throws descriptive error when required variables or secrets are invalid', () => {
     expect(() =>
       parseEnv({
         ...validEnv,
         DATABASE_URL: 'mysql://invalid',
         API_PORT: '99999',
+        JWT_ACCESS_SECRET: 'too-short',
       }),
     ).toThrow(/Invalid environment configuration/);
   });

@@ -26,6 +26,12 @@ const envSchema = z.object({
     .refine((val) => val.startsWith('amqp://') || val.startsWith('amqps://'), {
       message: 'RABBITMQ_URL must be a valid AMQP connection string',
     }),
+  JWT_ACCESS_SECRET: z
+    .string()
+    .min(32, 'JWT_ACCESS_SECRET must be at least 32 characters for HMAC security'),
+  JWT_ACCESS_TTL: z.string().min(2).default('15m'),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(14).default(12),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

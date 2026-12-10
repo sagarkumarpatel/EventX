@@ -7,7 +7,12 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../app';
 import type { AppEnv } from '../../config/env';
-import { UserRole as PrismaUserRole, type PrismaClient } from '../../generated/prisma';
+import {
+  Prisma,
+  SeatStatus as PrismaSeatStatus,
+  UserRole as PrismaUserRole,
+  type PrismaClient,
+} from '../../generated/prisma';
 import { createPrismaClient } from '../../infrastructure/prisma';
 
 function resolveTestDatabaseUrl(): string {
@@ -288,5 +293,227 @@ describe('Seat Inventory Management integration (PostgreSQL)', () => {
       .send({ seatIds: [seat1Id], status: SeatStatus.AVAILABLE });
     expect(unblockRes.status).toBe(200);
     expect(unblockRes.body.data[0].status).toBe('AVAILABLE');
+
+    // HELD and BOOKED seats cannot be modified via manual block/unblock controls
+    const seat2Id = seatsRes.body.data.seats[1].id as string;
+    await prisma.eventSeat.update({
+      where: { id: seat1Id },
+      data: { status: PrismaSeatStatus.HELD },
+    });
+    await prisma.eventSeat.update({
+      where: { id: seat2Id },
+      data: { status: PrismaSeatStatus.BOOKED },
+    });
+
+    const heldBlockRes = await request(app)
+      .patch(`/api/v1/events/${eventId}/seats/status`)
+      .set('Authorization', `Bearer ${org1.token}`)
+      .send({ seatIds: [seat1Id], status: SeatStatus.BLOCKED });
+    expect(heldBlockRes.status).toBe(409);
+    expect(heldBlockRes.body.error.message).toMatch(/HELD or BOOKED/);
+
+    const bookedBlockRes = await request(app)
+      .patch(`/api/v1/events/${eventId}/seats/status`)
+      .set('Authorization', `Bearer ${org1.token}`)
+      .send({ seatIds: [seat2Id], status: SeatStatus.BLOCKED });
+    expect(bookedBlockRes.status).toBe(409);
+
+    const heldUnblockRes = await request(app)
+      .patch(`/api/v1/events/${eventId}/seats/status`)
+      .set('Authorization', `Bearer ${org1.token}`)
+      .send({ seatIds: [seat1Id], status: SeatStatus.AVAILABLE });
+    expect(heldUnblockRes.status).toBe(409);
+  });
+
+  it('keeps multi-event inventory isolated on the same venue and enforces UNIQUE(event_id, venue_seat_id)', async () => {
+    const app = createApp({ env: testEnv, prisma });
+    const org = await createAccountWithRole(PrismaUserRole.ORGANIZER);
+
+    const venueRes = await request(app)
+      .post('/api/v1/venues')
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        name: 'Shared Arena',
+        city: 'Mumbai',
+        address: '42 Marine Drive',
+        totalCapacity: 10,
+      });
+    const venueId = venueRes.body.data.id as string;
+    createdVenueIds.push(venueId);
+
+    await request(app)
+      .post(`/api/v1/venues/${venueId}/seats`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        seats: [
+          { section: 'Main', rowLabel: 'A', seatNumber: '1', seatCategory: 'GENERAL' },
+          { section: 'Main', rowLabel: 'A', seatNumber: '2', seatCategory: 'GENERAL' },
+        ],
+      });
+
+    const eventARes = await request(app)
+      .post('/api/v1/events')
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        venueId,
+        title: 'Morning Show',
+        description: 'First event sharing the same physical venue seats.',
+        category: 'Comedy',
+        startsAt: futureIso(24),
+        endsAt: futureIso(26),
+      });
+    const eventAId = eventARes.body.data.id as string;
+    createdEventIds.push(eventAId);
+
+    const eventBRes = await request(app)
+      .post('/api/v1/events')
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        venueId,
+        title: 'Evening Show',
+        description: 'Second event sharing the same physical venue seats.',
+        category: 'Concert',
+        startsAt: futureIso(30),
+        endsAt: futureIso(32),
+      });
+    const eventBId = eventBRes.body.data.id as string;
+    createdEventIds.push(eventBId);
+
+    const pubA = await request(app)
+      .post(`/api/v1/events/${eventAId}/publish`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({ defaultPriceMinor: 12000, currency: 'USD' });
+    expect(pubA.status).toBe(200);
+
+    const pubB = await request(app)
+      .post(`/api/v1/events/${eventBId}/publish`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({ defaultPriceMinor: 4500, currency: 'USD' });
+    expect(pubB.status).toBe(200);
+
+    const seatsARes = await request(app).get(`/api/v1/events/${eventAId}/seats`);
+    const seatsBRes = await request(app).get(`/api/v1/events/${eventBId}/seats`);
+    expect(seatsARes.status).toBe(200);
+    expect(seatsBRes.status).toBe(200);
+
+    const seatsA = seatsARes.body.data.seats as Array<{
+      id: string;
+      venueSeatId: string;
+      priceMinor: number;
+    }>;
+    const seatsB = seatsBRes.body.data.seats as Array<{
+      id: string;
+      venueSeatId: string;
+      priceMinor: number;
+    }>;
+
+    expect(seatsA).toHaveLength(2);
+    expect(seatsB).toHaveLength(2);
+    expect(seatsA.every((s) => s.priceMinor === 12000)).toBe(true);
+    expect(seatsB.every((s) => s.priceMinor === 4500)).toBe(true);
+    expect(seatsA.map((s) => s.venueSeatId).sort()).toEqual(
+      seatsB.map((s) => s.venueSeatId).sort(),
+    );
+
+    // Blocking a seat in Event A does not affect Event B
+    const blockARes = await request(app)
+      .patch(`/api/v1/events/${eventAId}/seats/status`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({ seatIds: [seatsA[0]!.id], status: SeatStatus.BLOCKED });
+    expect(blockARes.status).toBe(200);
+
+    const afterA = await request(app).get(`/api/v1/events/${eventAId}/seats`);
+    const afterB = await request(app).get(`/api/v1/events/${eventBId}/seats`);
+    expect(afterA.body.data.summary).toEqual({
+      total: 2,
+      available: 1,
+      held: 0,
+      booked: 0,
+      blocked: 1,
+    });
+    expect(afterB.body.data.summary).toEqual({
+      total: 2,
+      available: 2,
+      held: 0,
+      booked: 0,
+      blocked: 0,
+    });
+
+    // Database UNIQUE(event_id, venue_seat_id) constraint rejects duplicate inventory row
+    let caughtError: unknown;
+    try {
+      await prisma.eventSeat.create({
+        data: {
+          eventId: eventAId,
+          venueSeatId: seatsA[0]!.venueSeatId,
+          status: PrismaSeatStatus.AVAILABLE,
+          priceMinor: 12000,
+          currency: 'USD',
+        },
+      });
+    } catch (err) {
+      caughtError = err;
+    }
+    expect(caughtError).toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
+    expect((caughtError as Prisma.PrismaClientKnownRequestError).code).toBe('P2002');
+  });
+
+  it('prevents duplicate event_seats under concurrent double-publish requests', async () => {
+    const app = createApp({ env: testEnv, prisma });
+    const org = await createAccountWithRole(PrismaUserRole.ORGANIZER);
+
+    const venueRes = await request(app)
+      .post('/api/v1/venues')
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        name: 'Concurrent Hall',
+        city: 'Pune',
+        address: '88 FC Road',
+        totalCapacity: 10,
+      });
+    const venueId = venueRes.body.data.id as string;
+    createdVenueIds.push(venueId);
+
+    await request(app)
+      .post(`/api/v1/venues/${venueId}/seats`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        seats: [
+          { section: 'Floor', rowLabel: '1', seatNumber: '1', seatCategory: 'GENERAL' },
+          { section: 'Floor', rowLabel: '1', seatNumber: '2', seatCategory: 'GENERAL' },
+          { section: 'Floor', rowLabel: '1', seatNumber: '3', seatCategory: 'GENERAL' },
+        ],
+      });
+
+    const evtRes = await request(app)
+      .post('/api/v1/events')
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        venueId,
+        title: 'Race-Safe Premiere',
+        description:
+          'Verifies row locking prevents double seat initialization on concurrent publish.',
+        category: 'Concert',
+        startsAt: futureIso(36),
+        endsAt: futureIso(38),
+      });
+    const eventId = evtRes.body.data.id as string;
+    createdEventIds.push(eventId);
+
+    const [res1, res2] = await Promise.all([
+      request(app)
+        .post(`/api/v1/events/${eventId}/publish`)
+        .set('Authorization', `Bearer ${org.token}`)
+        .send({ defaultPriceMinor: 6000, currency: 'USD' }),
+      request(app)
+        .post(`/api/v1/events/${eventId}/publish`)
+        .set('Authorization', `Bearer ${org.token}`)
+        .send({ defaultPriceMinor: 6000, currency: 'USD' }),
+    ]);
+
+    expect([res1.status, res2.status].sort((a, b) => a - b)).toEqual([200, 400]);
+
+    const seatCount = await prisma.eventSeat.count({ where: { eventId } });
+    expect(seatCount).toBe(3);
   });
 });

@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 4 — Seat Inventory Management (In Progress)
-**Current Subtask**: Task 4.2 — Inventory Module & Atomic Publish Initialization (Completed)
+**Current Subtask**: Task 4.3 — Inventory Concurrency, Isolation & Constraint Tests (Completed)
 
 ---
 
@@ -147,6 +147,13 @@
   - Integrated atomic `InventoryService.initializeForEventTx` inside `EventService.publishEvent`'s `FOR UPDATE` PostgreSQL transaction.
   - Added `apps/api/vitest.config.ts` (`fileParallelism: false`) and verified `pnpm build` (API + shared-types), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`45/45` passing across `15` files).
 
+- **[Phase 4 — Task 4.3]**
+  - Expanded `apps/api/src/modules/inventory/inventory.test.ts` (`4` PostgreSQL integration tests total):
+    - Verified `HELD` and `BOOKED` seat immutability guards (`PATCH /api/v1/events/:eventId/seats/status` rejects manual block/unblock with `409 Conflict`).
+    - Verified multi-event physical seat reuse & isolation (two events sharing the same venue initialize independent `event_seats` rows with independent pricing and blocking state) and confirmed `UNIQUE (event_id, venue_seat_id)` raises Prisma `P2002`.
+    - Verified concurrent double-publish race safety (`Promise.all` yields `[200, 400]` and initializes exact seat count with zero duplicate rows).
+  - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`47/47` passing across `15` test files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -165,7 +172,6 @@
 
 ## Pending Tasks (Phase 4)
 
-- **[Phase 4 — Task 4.3]** Add inventory concurrency, multi-event isolation, and pricing edge-case integration tests.
 - **[Phase 4 — Task 4.4]** Implement frontend `<SeatAvailabilityGrid />` on `/events/[slug]` and pricing/seat controls on `/organizer`.
 - **[Phase 4 — Task 4.5]** Add `docs/api/inventory.md`, live smoke verification, and close Phase 4.
 
@@ -188,4 +194,4 @@
 
 ## Next Recommended Task
 
-- **Phase 4 — Task 4.3**: Add targeted concurrency and constraint integration tests in `inventory.test.ts` (multi-event physical seat reuse, `UNIQUE (event_id, venue_seat_id)` duplicate inventory guard, concurrent double-publish race safety, and blocking `HELD`/`BOOKED` seat rejection).
+- **Phase 4 — Task 4.4**: Implement the interactive `<SeatAvailabilityGrid />` on `/events/[slug]` and organizer pricing/seat controls on `/organizer` in `apps/web`.

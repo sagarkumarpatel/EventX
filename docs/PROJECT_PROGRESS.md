@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-10
 **Current Phase**: Phase 3 — Event and Venue Management (In Progress)
-**Current Subtask**: Task 3.3 — Events Lifecycle & Discovery Module (Completed)
+**Current Subtask**: Task 3.4 — Frontend Event Discovery & Organizer Workspace (`apps/web`) (Completed)
 
 ---
 
@@ -125,6 +125,12 @@
   - Enforced `ORGANIZER`/`ADMIN` RBAC, event ownership checks, publish business rules (future `startsAt`, `endsAt > startsAt`, venue has at least 1 configured seat), unique slug generation, and search/category/city/date filtering + pagination.
   - Wired into `app.ts` and verified `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`41/41` passing across `13` files).
 
+- **[Phase 3 — Task 3.4]**
+  - Created typed API clients (`apps/web/src/lib/events-api.ts`, `apps/web/src/lib/venues-api.ts`) and unit tests (`src/lib/events-api.test.ts`).
+  - Built `<EventCard />` (`src/components/event-card.tsx`), public `/events` search/filter/pagination page, public `/events/[slug]` event detail page, and role-gated `/organizer` dashboard (venue creation, batch seating layout addition, draft event creation, publish/cancel actions).
+  - Updated `Navbar` (`Events` + role-aware `Organizer` link) and home page (`Browse Events` CTA).
+  - Verified `next build` (9 routes), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`43/43` passing across `14` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -139,7 +145,6 @@
 
 ## Pending Tasks (Phase 3)
 
-- **[Phase 3 — Task 3.4]** Implement frontend `/events`, `/events/[slug]`, and `/organizer` pages in `apps/web`.
 - **[Phase 3 — Task 3.5]** Add `/venues` & `/events` API docs (`docs/api/venues-events.md`), live smoke check, and close Phase 3.
 
 ---
@@ -161,4 +166,4 @@
 
 ## Next Recommended Task
 
-- **Phase 3 — Task 3.4**: Build the Next.js App Router frontend pages for public event discovery (`/events`, `/events/[slug]`) and Organizer venue/seating/event management (`/organizer`).
+- **Phase 3 — Task 3.5**: Document `/venues` and `/events` endpoints in `docs/api/venues-events.md`, run a live full-stack smoke check (create venue -> add seats -> create & publish event -> verify public discovery & web routes), and close Phase 3.

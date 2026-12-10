@@ -7,7 +7,7 @@ export default function HomePage() {
       <div className="space-y-8">
         <header className="space-y-3">
           <span className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-            Phase 2 Auth Ready
+            Phase 3 Events &amp; Venues Ready
           </span>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
             EventX Ticket Booking Platform
@@ -18,10 +18,16 @@ export default function HomePage() {
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
             <Link
-              href="/register"
+              href="/events"
               className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700"
             >
-              Get started
+              Browse Events
+            </Link>
+            <Link
+              href="/register"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Create account
             </Link>
             <Link
               href="/login"

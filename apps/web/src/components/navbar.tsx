@@ -1,5 +1,6 @@
 'use client';
 
+import { UserRole } from '@eventx/shared-types';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/providers/auth-provider';
@@ -7,6 +8,8 @@ import { useAuth } from '@/providers/auth-provider';
 export function Navbar() {
   const router = useRouter();
   const { user, status, isAuthenticated, logout } = useAuth();
+  const canOrganize =
+    isAuthenticated && (user?.role === UserRole.ORGANIZER || user?.role === UserRole.ADMIN);
 
   async function handleLogout() {
     await logout();
@@ -21,9 +24,14 @@ export function Navbar() {
             Event<span className="text-indigo-600">X</span>
           </Link>
           <nav className="flex items-center gap-4 text-sm font-medium text-slate-600">
-            <Link href="/" className="transition hover:text-slate-900">
-              Overview
+            <Link href="/events" className="transition hover:text-slate-900">
+              Events
             </Link>
+            {canOrganize && (
+              <Link href="/organizer" className="transition hover:text-slate-900">
+                Organizer
+              </Link>
+            )}
             {isAuthenticated && (
               <Link href="/profile" className="transition hover:text-slate-900">
                 Profile

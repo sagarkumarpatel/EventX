@@ -29,6 +29,7 @@ export class HealthService {
   constructor(
     private readonly probes: ReadinessProbes = defaultReadinessProbes,
     private readonly instanceId = 'api-local',
+    private readonly isDraining: () => boolean = () => false,
   ) {}
 
   public getLiveness(): LivenessStatus {
@@ -42,6 +43,19 @@ export class HealthService {
   }
 
   public async getReadiness(): Promise<ReadinessStatusResponse> {
+    if (this.isDraining()) {
+      return {
+        status: 'draining',
+        timestamp: new Date().toISOString(),
+        uptimeSeconds: Math.round(process.uptime()),
+        checks: {
+          postgres: 'not_configured',
+          redis: 'not_configured',
+          rabbitmq: 'not_configured',
+        },
+      };
+    }
+
     const [postgres, redis, rabbitmq] = await Promise.all([
       runProbeWithTimeout(this.probes.postgres),
       runProbeWithTimeout(this.probes.redis),

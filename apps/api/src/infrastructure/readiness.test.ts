@@ -1,5 +1,6 @@
 import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
+import { HealthService } from '../modules/health/health.service';
 import { checkPostgresHealth } from './prisma';
 import { checkRabbitMqHealth } from './rabbitmq';
 import { checkRedisHealth } from './redis';
@@ -45,5 +46,25 @@ describe('infrastructure readiness probes', () => {
     await expect(
       checkRabbitMqHealth('amqp://localhost:5672', silentLogger, badConnect),
     ).resolves.toBe('down');
+  });
+
+  it('transitions HealthService.getReadiness to draining when graceful shutdown starts', async () => {
+    let draining = false;
+    const service = new HealthService(
+      {
+        postgres: async () => 'up',
+        redis: async () => 'up',
+        rabbitmq: async () => 'up',
+      },
+      'api-drain-test',
+      () => draining,
+    );
+
+    const healthy = await service.getReadiness();
+    expect(healthy.status).toBe('ok');
+
+    draining = true;
+    const drainingState = await service.getReadiness();
+    expect(drainingState.status).toBe('draining');
   });
 });

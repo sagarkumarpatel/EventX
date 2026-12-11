@@ -43,7 +43,7 @@ export interface CacheStatsDto {
 }
 
 export interface ReadinessStatusResponse {
-  status: 'ok' | 'degraded';
+  status: 'ok' | 'degraded' | 'draining';
   timestamp: string;
   uptimeSeconds: number;
   checks: {

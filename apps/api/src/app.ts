@@ -75,6 +75,7 @@ export interface CreateAppOptions {
   paymentProvider?: PaymentProviderAdapter;
   authRateLimitMax?: number;
   apiRateLimitMax?: number;
+  isDraining?: () => boolean;
 }
 
 const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -143,6 +144,7 @@ export function createApp(options: CreateAppOptions): Express {
     cacheService,
     env.INSTANCE_ID,
     circuitBreakers,
+    options.isDraining,
   );
   app.use('/', healthRouter);
   app.use('/api/v1', healthRouter);

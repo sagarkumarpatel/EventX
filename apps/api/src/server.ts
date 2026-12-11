@@ -32,7 +32,16 @@ function bootstrap(): void {
     logger,
   });
 
-  const app = createApp({ env, logger, readinessProbes, prisma, redis });
+  let draining = false;
+
+  const app = createApp({
+    env,
+    logger,
+    readinessProbes,
+    prisma,
+    redis,
+    isDraining: () => draining,
+  });
 
   const bookingRepo = new BookingRepository(prisma);
   const bookingExpiryWorker = new BookingExpiryWorker(
@@ -78,7 +87,15 @@ function bootstrap(): void {
   });
 
   const shutdown = (signal: string): void => {
-    logger.info({ signal }, 'Shutdown signal received, closing server and dependencies');
+    if (draining) {
+      return;
+    }
+    draining = true;
+
+    logger.info(
+      { signal },
+      'Shutdown signal received, entering draining state and closing dependencies',
+    );
     const forceTimer = setTimeout(() => {
       logger.error('Forced shutdown after timeout');
       process.exit(1);
@@ -110,6 +127,7 @@ function bootstrap(): void {
       logger.info('Server and infrastructure clients closed cleanly');
       process.exit(0);
     });
+    server.closeIdleConnections?.();
   };
 
   process.on('SIGINT', () => shutdown('SIGINT'));

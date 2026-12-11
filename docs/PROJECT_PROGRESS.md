@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 9 — Scalability and Distributed Systems (In Progress)
-**Current Subtask**: Task 9.3 — Containerized API Image, Nginx Load Balancer & Multi-Instance Docker Stack (Completed)
+**Current Subtask**: Task 9.4 — Graceful Shutdown Draining & Multi-Instance Coordination Tests (Completed)
 
 ---
 
@@ -297,6 +297,10 @@
   - Configured Nginx upstream load balancing (`infrastructure/nginx/nginx.conf`) across `api-1` and `api-2` with `keepalive`, `X-Forwarded-For` / `X-Forwarded-Proto` proxy headers, bounded timeouts, and `/nginx-health`.
   - Created `docker-compose.scale.yml` (`eventx-api-1`, `eventx-api-2`, `eventx-nginx` on port `8080`) and verified live Docker container health (`6/6` healthy), round-robin `X-Instance-Id` alternation (`api-1` / `api-2`), `/ready` across `postgres`/`redis`/`rabbitmq`, and cross-instance Redis caching (`api-2` `MISS` -> `api-1` `HIT`).
 
+- **[Phase 9 — Task 9.4]**
+  - Extended `ReadinessStatusResponse` (`packages/shared-types/src/api.ts`) and `HealthService.getReadiness` (`apps/api/src/modules/health/health.service.ts`) with a `draining` state (`503` on `/ready`) triggered immediately on `SIGINT`/`SIGTERM`, plus `server.closeIdleConnections?.()` keepalive socket drainage in `apps/api/src/server.ts`.
+  - Added readiness draining unit test in `apps/api/src/infrastructure/readiness.test.ts` and multi-instance coordination tests in `apps/api/src/modules/health/scaling-coordination.test.ts` verifying draining `503`, concurrent two-instance reservation lock protection (zero double-booking), and parallel `BookingExpiryWorker` / `OutboxRelayWorker` `FOR UPDATE SKIP LOCKED` exclusivity (`96/96` passing across `29` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -335,7 +339,6 @@
 
 ## Pending Tasks (Phase 9)
 
-- **[Phase 9 — Task 9.4]** Harden graceful shutdown/drainage and add multi-instance concurrency & `SKIP LOCKED` worker coordination tests.
 - **[Phase 9 — Task 9.5]** Document horizontal scaling architecture, DB pooling, read-replica consistency trade-offs, and deployment diagrams (`docs/architecture/scalability.md`, `docs/diagrams/scaling-flow.md`, ADRs) and close Phase 9.
 
 ---
@@ -357,4 +360,4 @@
 
 ## Next Recommended Task
 
-- **Phase 9 — Task 9.4**: Harden graceful shutdown & readiness draining in `apps/api/src/server.ts` and `health.service.ts`, and add multi-instance concurrency integration tests verifying parallel `OutboxRelayWorker`, `BookingExpiryWorker`, and `BookingService` instances coordinate safely via PostgreSQL `FOR UPDATE SKIP LOCKED` and unique constraints.
+- **Phase 9 — Task 9.5**: Create `docs/architecture/scalability.md`, `docs/diagrams/scaling-flow.md` (Nginx multi-instance + Circuit Breaker + DB Pool diagrams), and scaling/consistency/read-replica ADRs, run full monorepo verification, and close Phase 9.

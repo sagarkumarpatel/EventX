@@ -10,9 +10,10 @@ export function createHealthRouter(
   cacheService?: RedisCacheService,
   instanceId = 'api-local',
   circuitBreakers: CircuitBreaker[] = [],
+  isDraining: () => boolean = () => false,
 ): Router {
   const router = Router();
-  const service = new HealthService(probes, instanceId);
+  const service = new HealthService(probes, instanceId, isDraining);
   const controller = new HealthController(service, cacheService, circuitBreakers);
 
   router.get('/health', controller.liveness);

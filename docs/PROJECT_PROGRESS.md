@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 7 — Asynchronous Messaging and Notifications (In Progress)
-**Current Subtask**: Task 7.3 — Notification Consumer Worker, Idempotent Email Dispatch & API (Completed)
+**Current Subtask**: Task 7.4 — Frontend Notifications Inbox & Navigation Link (Completed)
 
 ---
 
@@ -244,6 +244,11 @@
   - Added dedicated AMQP consumer subscription support (`subscribeNotifications` with cancel-before-drain shutdown) in `apps/api/src/infrastructure/rabbitmq.ts`, `NotificationConsumerWorker` (manual ack, retry queue re-enqueue via `sendToRetryQueue`, and DLQ dead-lettering via `nack`), and authenticated `GET /api/v1/notifications` endpoint wired in `apps/api/src/app.ts` and `apps/api/src/server.ts`.
   - Added `apps/api/src/modules/notifications/notification.test.ts` and expanded `apps/api/src/modules/notifications/outbox.test.ts` with live RabbitMQ E2E delivery, deduplication, retry recovery, and DLQ tests (`pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` `79/79` passing across `22` files).
 
+- **[Phase 7 — Task 7.4]**
+  - Created `apps/web/src/lib/notifications-api.ts` (`buildNotificationsQueryString`, `getNotificationStatusBadgeClass`, `formatNotificationEventType`, `fetchMyNotifications`) and unit tests in `apps/web/src/lib/notifications-api.test.ts`.
+  - Built `/notifications` (`apps/web/src/app/notifications/page.tsx`) inbox page with status filter (`All statuses`, `SENT`, `PENDING`, `FAILED`), manual refresh, expandable email body inspection, and pagination, plus **Notifications** link in `apps/web/src/components/navbar.tsx`.
+  - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm --filter @eventx/web build` (`12/12` routes built including `/notifications`), and `pnpm test` (`81/81` passing across `23` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -274,7 +279,6 @@
 
 ## Pending Tasks (Phase 7)
 
-- **[Phase 7 — Task 7.4]** Implement frontend Notifications inbox (`notifications-api.ts`, tests, `/notifications` page, navbar link).
 - **[Phase 7 — Task 7.5]** Add `docs/api/notifications.md` (with Dead-Letter recovery runbook) & `docs/diagrams/messaging-flow.md`, run full build/live checks, and close Phase 7.
 
 ---
@@ -296,4 +300,4 @@
 
 ## Next Recommended Task
 
-- **Phase 7 — Task 7.4**: Implement the frontend Notifications inbox (`apps/web/src/lib/notifications-api.ts`, unit tests, `/notifications` page with status filters and pagination, and navigation link in `apps/web/src/components/navbar.tsx`).
+- **Phase 7 — Task 7.5**: Document the asynchronous messaging & notifications API (`docs/api/notifications.md`, including the RabbitMQ Dead-Letter Queue recovery runbook) and Mermaid sequence/topology diagrams (`docs/diagrams/messaging-flow.md`), verify full monorepo build & live tests, and close Phase 7.

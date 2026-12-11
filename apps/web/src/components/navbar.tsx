@@ -35,6 +35,9 @@ export function Navbar() {
                 <Link href="/payments" className="transition hover:text-slate-900">
                   Payments
                 </Link>
+                <Link href="/notifications" className="transition hover:text-slate-900">
+                  Notifications
+                </Link>
               </>
             )}
             {canOrganize && (

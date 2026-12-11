@@ -192,19 +192,22 @@ export class EventRepository {
     };
 
     const skip = (query.page - 1) * query.limit;
-    const [items, totalItems] = await this.prisma.$transaction([
-      this.prisma.event.findMany({
-        where,
-        include: {
-          venue: { select: venueSummarySelect },
-        },
-        orderBy: { startsAt: 'asc' },
-        skip,
-        take: query.limit,
-      }),
-      this.prisma.event.count({ where }),
-    ]);
+    const items = await this.prisma.event.findMany({
+      where,
+      include: {
+        venue: { select: venueSummarySelect },
+      },
+      orderBy: { startsAt: 'asc' },
+      skip,
+      take: query.limit,
+    });
 
+    const totalItems = await this.resolvePaginatedTotal(
+      where,
+      items.length,
+      query.page,
+      query.limit,
+    );
     return { items, totalItems };
   }
 
@@ -220,20 +223,35 @@ export class EventRepository {
     };
 
     const skip = (params.page - 1) * params.limit;
-    const [items, totalItems] = await this.prisma.$transaction([
-      this.prisma.event.findMany({
-        where,
-        include: {
-          venue: { select: venueSummarySelect },
-        },
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: params.limit,
-      }),
-      this.prisma.event.count({ where }),
-    ]);
+    const items = await this.prisma.event.findMany({
+      where,
+      include: {
+        venue: { select: venueSummarySelect },
+      },
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: params.limit,
+    });
 
+    const totalItems = await this.resolvePaginatedTotal(
+      where,
+      items.length,
+      params.page,
+      params.limit,
+    );
     return { items, totalItems };
+  }
+
+  private async resolvePaginatedTotal(
+    where: Prisma.EventWhereInput,
+    returnedCount: number,
+    page: number,
+    limit: number,
+  ): Promise<number> {
+    if (returnedCount < limit && (returnedCount > 0 || page === 1)) {
+      return (page - 1) * limit + returnedCount;
+    }
+    return this.prisma.event.count({ where });
   }
 
   public async listPopularPublished(

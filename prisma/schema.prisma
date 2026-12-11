@@ -1,11 +1,13 @@
 generator client {
-  provider = "prisma-client-js"
-  output   = "../apps/api/src/generated/prisma"
+  provider        = "prisma-client-js"
+  output          = "../apps/api/src/generated/prisma"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm]
 }
 
 enum UserRole {
@@ -122,6 +124,8 @@ model Venue {
 
   @@index([ownerId])
   @@index([city])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "venues_name_trgm_idx")
+  @@index([city(ops: raw("gin_trgm_ops"))], type: Gin, map: "venues_city_trgm_idx")
   @@map("venues")
 }
 
@@ -164,9 +168,14 @@ model Event {
   bookings     Booking[]
 
   @@index([organizerId])
+  @@index([organizerId, createdAt])
+  @@index([organizerId, status, createdAt])
   @@index([venueId])
   @@index([status, startsAt])
+  @@index([status, endsAt, startsAt])
   @@index([category, status])
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "events_title_trgm_idx")
+  @@index([category(ops: raw("gin_trgm_ops"))], type: Gin, map: "events_category_trgm_idx")
   @@map("events")
 }
 
@@ -230,6 +239,7 @@ model Booking {
   payments  Payment[]
 
   @@index([userId, createdAt])
+  @@index([userId, status, createdAt])
   @@index([eventId, status])
   @@index([status, expiresAt])
   @@map("bookings")
@@ -296,6 +306,7 @@ model Payment {
 
   @@index([bookingId, createdAt])
   @@index([userId, createdAt])
+  @@index([userId, status, createdAt])
   @@index([status])
   @@map("payments")
 }
@@ -372,6 +383,7 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([userId, status, createdAt])
   @@index([status, createdAt])
   @@map("notifications")
 }

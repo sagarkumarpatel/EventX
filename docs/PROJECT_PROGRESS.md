@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 8 — Caching and Performance Optimization (In Progress)
-**Current Subtask**: Task 8.2 — Event Detail, List & Popular Caching with Invalidation (Completed)
+**Current Subtask**: Task 8.3 — PostgreSQL Indexes, Pagination Optimization & Cache Safety Tests (Completed)
 
 ---
 
@@ -266,6 +266,11 @@
   - Wired immediate cache invalidation across `EventService` (`updateEvent`, `publishEvent`, `cancelEvent`) and `VenueService.updateVenue` (`findEventKeysForVenue`).
   - Added live Redis + PostgreSQL integration tests in `apps/api/src/modules/events/event-cache.test.ts` (`pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` `85/85` passing across `25` test files).
 
+- **[Phase 8 — Task 8.3]**
+  - Enabled PostgreSQL `pg_trgm` extension (`extensions = [pg_trgm]`) and added 10 targeted GIN trigram and composite indexes across `events`, `venues`, `bookings`, `payments`, and `notifications` in `prisma/schema.prisma`, applied via migration `20261211043315_phase8_performance_indexes` and verified live via `pg_indexes` and `EXPLAIN ANALYZE` (`Bitmap Index Scan on events_title_trgm_idx`).
+  - Optimized `EventRepository.listPublicPublished` and `EventRepository.listByOrganizer` via `resolvePaginatedTotal` to eliminate redundant `COUNT(*)` queries whenever fewer than `limit` rows return.
+  - Added integration assertion in `apps/api/src/modules/events/event-cache.test.ts` verifying cached `X-Cache: HIT` event reads never weaken authoritative PostgreSQL seat locking (`409` on second user reservation) and verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`85/85` passing across `25` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -300,7 +305,6 @@
 
 ## Pending Tasks (Phase 8)
 
-- **[Phase 8 — Task 8.3]** Audit and add PostgreSQL performance indexes via Prisma migration, verify query plans with `EXPLAIN ANALYZE`, and validate authoritative booking invariants against cached reads.
 - **[Phase 8 — Task 8.4]** Add frontend `fetchPopularEvents` API helper/tests and Popular Events section on `/events`.
 - **[Phase 8 — Task 8.5]** Measure before/after cache and query latency benchmarks (`docs/performance/phase-8-benchmarks.md`), update API docs, and close Phase 8.
 
@@ -323,4 +327,4 @@
 
 ## Next Recommended Task
 
-- **Phase 8 — Task 8.3**: Audit Prisma schema indexes (`schema.prisma`), add targeted PostgreSQL performance indexes via Prisma migration (`pg_trgm` / composite indexes for search, date range, and popular-booking aggregations), inspect `EXPLAIN ANALYZE` query plans, and add integration tests verifying cached reads never override authoritative PostgreSQL booking/inventory constraints.
+- **Phase 8 — Task 8.4**: Add frontend `fetchPopularEvents` API helper & unit tests (`apps/web/src/lib/events-api.ts`, `events-api.test.ts`) and surface a **Popular Events** showcase section on `/events` (`apps/web/src/app/events/page.tsx`).

@@ -75,6 +75,7 @@ describe('Events Redis Caching & Invalidation (PostgreSQL + Redis)', () => {
     }
 
     if (createdBookingIds.length > 0) {
+      await prisma.idempotencyKey.deleteMany({ where: { userId: { in: createdUserIds } } });
       await prisma.bookingItem.deleteMany({ where: { bookingId: { in: createdBookingIds } } });
       await prisma.booking.deleteMany({ where: { id: { in: createdBookingIds } } });
     }
@@ -279,7 +280,37 @@ describe('Events Redis Caching & Invalidation (PostgreSQL + Redis)', () => {
     const detailAfterCancel = await request(app).get(`/api/v1/events/${ev1Id}`);
     expect(detailAfterCancel.status).toBe(404);
 
-    // 7. Observability stats reflect hits, misses, and invalidations
+    // 7. Cached event detail NEVER weakens PostgreSQL seat reservation locks
+    await request(app).get(`/api/v1/events/${ev2Id}`);
+    const ev2CachedHit = await request(app).get(`/api/v1/events/${ev2Id}`);
+    expect(ev2CachedHit.headers['x-cache']).toBe('HIT');
+
+    const seatsRes = await request(app).get(`/api/v1/events/${ev2Id}/seats`);
+    expect(seatsRes.status).toBe(200);
+    const firstSeatId = seatsRes.body.data.seats[0].id as string;
+
+    const custToken = signAccessToken(
+      { userId: cust.id, role: cust.role as unknown as import('@eventx/shared-types').UserRole },
+      testEnv.JWT_ACCESS_SECRET,
+      testEnv.JWT_ACCESS_TTL,
+    );
+
+    const hold1 = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${custToken}`)
+      .set('Idempotency-Key', `cache-hold-1-${crypto.randomUUID()}`)
+      .send({ eventId: ev2Id, seatIds: [firstSeatId] });
+    expect(hold1.status).toBe(201);
+    createdBookingIds.push(hold1.body.data.id as string);
+
+    const hold2 = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${orgToken}`)
+      .set('Idempotency-Key', `cache-hold-2-${crypto.randomUUID()}`)
+      .send({ eventId: ev2Id, seatIds: [firstSeatId] });
+    expect(hold2.status).toBe(409);
+
+    // 8. Observability stats reflect hits, misses, and invalidations
     const statsRes = await request(app).get('/api/v1/health/cache');
     expect(statsRes.status).toBe(200);
     const stats = statsRes.body.data as CacheStatsDto;

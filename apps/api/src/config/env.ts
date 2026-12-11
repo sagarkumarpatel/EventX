@@ -40,6 +40,9 @@ const envSchema = z.object({
     .min(32, 'PAYMENT_WEBHOOK_SECRET must be at least 32 characters for HMAC verification')
     .default('eventx-sandbox-webhook-secret-change-in-production-32chars'),
   PAYMENT_WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+  OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(200).max(60_000).default(2_000),
+  NOTIFICATION_MAX_RETRIES: z.coerce.number().int().min(1).max(10).default(3),
+  NOTIFICATION_RETRY_DELAY_MS: z.coerce.number().int().min(100).max(300_000).default(5_000),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

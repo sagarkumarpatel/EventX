@@ -49,6 +49,22 @@ enum WebhookEventStatus {
   FAILED
 }
 
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum NotificationChannel {
+  EMAIL
+}
+
 model User {
   id            String         @id @default(uuid()) @db.Uuid
   email         String         @unique @db.VarChar(255)
@@ -65,6 +81,7 @@ model User {
   idempotencyKeys IdempotencyKey[]
   payments        Payment[]
   auditLogs       AuditLog[]
+  notifications   Notification[]
 
   @@map("users")
 }
@@ -315,4 +332,46 @@ model AuditLog {
   @@index([actorId, createdAt])
   @@index([action, createdAt])
   @@map("audit_logs")
+}
+
+model OutboxEvent {
+  id            String       @id @default(uuid()) @db.Uuid
+  aggregateType String       @map("aggregate_type") @db.VarChar(60)
+  aggregateId   String       @map("aggregate_id") @db.Uuid
+  eventType     String       @map("event_type") @db.VarChar(80)
+  routingKey    String       @map("routing_key") @db.VarChar(120)
+  payload       Json
+  status        OutboxStatus @default(PENDING)
+  retryCount    Int          @default(0) @map("retry_count")
+  nextRetryAt   DateTime     @default(now()) @map("next_retry_at") @db.Timestamptz(3)
+  lastError     String?      @map("last_error") @db.VarChar(500)
+  publishedAt   DateTime?    @map("published_at") @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, nextRetryAt, createdAt])
+  @@index([aggregateType, aggregateId])
+  @@map("outbox_events")
+}
+
+model Notification {
+  id             String              @id @default(uuid()) @db.Uuid
+  outboxEventId  String              @unique @map("outbox_event_id") @db.Uuid
+  userId         String              @map("user_id") @db.Uuid
+  recipientEmail String              @map("recipient_email") @db.VarChar(255)
+  eventType      String              @map("event_type") @db.VarChar(80)
+  channel        NotificationChannel @default(EMAIL)
+  subject        String              @db.VarChar(250)
+  body           String              @db.Text
+  status         NotificationStatus  @default(PENDING)
+  attemptCount   Int                 @default(1) @map("attempt_count")
+  errorMessage   String?             @map("error_message") @db.VarChar(500)
+  sentAt         DateTime?           @map("sent_at") @db.Timestamptz(3)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("notifications")
 }

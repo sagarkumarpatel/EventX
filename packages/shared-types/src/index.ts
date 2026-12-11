@@ -6,3 +6,4 @@ export * from './event';
 export * from './inventory';
 export * from './booking';
 export * from './payment';
+export * from './notification';

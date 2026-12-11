@@ -37,3 +37,13 @@ export enum OutboxStatus {
   PUBLISHED = 'PUBLISHED',
   FAILED = 'FAILED',
 }
+
+export enum NotificationStatus {
+  PENDING = 'PENDING',
+  SENT = 'SENT',
+  FAILED = 'FAILED',
+}
+
+export enum NotificationChannel {
+  EMAIL = 'EMAIL',
+}

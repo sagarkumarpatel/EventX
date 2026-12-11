@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-11
-**Current Phase**: Phase 6 — Payment Integration (Completed)
-**Current Subtask**: Task 6.5 — Payment Docs, Sequence Diagrams & Phase 6 Sign-Off (Completed)
+**Current Phase**: Phase 7 — Asynchronous Messaging and Notifications (In Progress)
+**Current Subtask**: Task 7.1 — OutboxEvents & Notifications Schema, Env & Shared DTOs (Completed)
 
 ---
 
@@ -17,7 +17,7 @@
 | **4** | Seat Inventory Management | Completed |
 | **5** | Booking and Reservation Engine | Completed |
 | **6** | Payment Integration | Completed |
-| **7** | Asynchronous Messaging and Notifications | Pending |
+| **7** | Asynchronous Messaging and Notifications | In Progress |
 | **8** | Caching and Performance Optimization | Pending |
 | **9** | Scalability and Distributed Systems | Pending |
 | **10** | Admin Dashboard and Analytics | Pending |
@@ -225,6 +225,13 @@
   - Created Payment Settlement + Late-Payment Recovery/Auto-Refund Mermaid sequence diagrams in `docs/diagrams/payment-flow.md`.
   - Verified live Docker containers (`eventx-postgres`, `eventx-redis`, `eventx-rabbitmq` healthy), Prisma schema (`6` migrations up to date on PostgreSQL `5433`), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, full monorepo `pnpm build` (`shared-types`, `api`, `web` `11/11` routes), and `pnpm test` (`73/73` passing across `20` files).
 
+- **[Phase 7 — Task 7.1]**
+  - Added `OutboxStatus`, `NotificationStatus`, `NotificationChannel`, `OutboxEvent` (`outbox_events`), and `Notification` (`notifications` with `UNIQUE (outbox_event_id)`) models in `prisma/schema.prisma`.
+  - Applied migration `20261211040042_add_outbox_and_notifications` on Docker PostgreSQL (`5433`) and regenerated Prisma Client.
+  - Added `OUTBOX_POLL_INTERVAL_MS`, `NOTIFICATION_MAX_RETRIES`, and `NOTIFICATION_RETRY_DELAY_MS` to `apps/api/src/config/env.ts`, `.env.example`, and test fixtures.
+  - Added shared notification & outbox DTOs (`packages/shared-types/src/notification.ts`, `enums.ts`) and exported from `@eventx/shared-types`.
+  - Verified `@eventx/shared-types` build, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`73/73` passing across `20` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -253,6 +260,13 @@
 
 - None — Phase 6 deliverables and verification gates are complete.
 
+## Pending Tasks (Phase 7)
+
+- **[Phase 7 — Task 7.2]** Implement transactional outbox emission inside Booking/Payment repositories, RabbitMQ topology/channel manager (`rabbitmq.ts`), and `OutboxRelayWorker` (`FOR UPDATE SKIP LOCKED` + exponential backoff).
+- **[Phase 7 — Task 7.3]** Implement `EmailSender`, idempotent `NotificationService`, `NotificationConsumerWorker` (manual ack, retry queue, DLQ), `GET /api/v1/notifications`, wire `server.ts`/`app.ts`, and add live RabbitMQ integration tests.
+- **[Phase 7 — Task 7.4]** Implement frontend Notifications inbox (`notifications-api.ts`, tests, `/notifications` page, navbar link).
+- **[Phase 7 — Task 7.5]** Add `docs/api/notifications.md` (with Dead-Letter recovery runbook) & `docs/diagrams/messaging-flow.md`, run full build/live checks, and close Phase 7.
+
 ---
 
 ## Technical Decisions Logged So Far
@@ -272,4 +286,4 @@
 
 ## Next Recommended Task
 
-- **Phase 7 — Asynchronous Messaging and Notifications**: Awaiting explicit user approval for the Phase 7 execution plan (`outbox_events` schema & transactional outbox relay, RabbitMQ exchanges/durable queues/DLQs/retry policies, idempotent notification consumers, booking confirmation/payment failure/expiry event handlers, and failure-mode tests).
+- **Phase 7 — Task 7.2**: Emit atomic `outbox_events` rows inside `PaymentRepository` (`booking.confirmed`, `payment.succeeded`, `payment.failed`, `payment.refunded`) and `BookingRepository` (`booking.expired`), build the RabbitMQ topology & publisher helper in `apps/api/src/infrastructure/rabbitmq.ts`, and implement `OutboxRelayWorker` (`FOR UPDATE SKIP LOCKED`).

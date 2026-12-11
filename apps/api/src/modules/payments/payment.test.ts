@@ -54,6 +54,9 @@ describe('Payments module & Sandbox Provider integration (PostgreSQL)', () => {
     PAYMENT_PROVIDER: 'sandbox',
     PAYMENT_WEBHOOK_SECRET: 'test-webhook-secret-minimum-32-chars-ok',
     PAYMENT_WEBHOOK_TOLERANCE_SECONDS: 300,
+    OUTBOX_POLL_INTERVAL_MS: 2_000,
+    NOTIFICATION_MAX_RETRIES: 3,
+    NOTIFICATION_RETRY_DELAY_MS: 500,
   };
 
   function futureIso(hoursAhead: number): string {

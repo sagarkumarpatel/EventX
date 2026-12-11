@@ -26,6 +26,9 @@ describe('parseEnv', () => {
     expect(parsed.HOLD_EXPIRY_SWEEP_INTERVAL_MS).toBe(15_000);
     expect(parsed.PAYMENT_PROVIDER).toBe('sandbox');
     expect(parsed.PAYMENT_WEBHOOK_TOLERANCE_SECONDS).toBe(300);
+    expect(parsed.OUTBOX_POLL_INTERVAL_MS).toBe(2_000);
+    expect(parsed.NOTIFICATION_MAX_RETRIES).toBe(3);
+    expect(parsed.NOTIFICATION_RETRY_DELAY_MS).toBe(5_000);
   });
 
   it('throws descriptive error when required variables or secrets are invalid', () => {

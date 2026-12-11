@@ -10,6 +10,7 @@ export function Navbar() {
   const { user, status, isAuthenticated, logout } = useAuth();
   const canOrganize =
     isAuthenticated && (user?.role === UserRole.ORGANIZER || user?.role === UserRole.ADMIN);
+  const isAdmin = isAuthenticated && user?.role === UserRole.ADMIN;
 
   async function handleLogout() {
     await logout();
@@ -43,6 +44,14 @@ export function Navbar() {
             {canOrganize && (
               <Link href="/organizer" className="transition hover:text-slate-900">
                 Organizer
+              </Link>
+            )}
+            {isAdmin && (
+              <Link
+                href="/admin"
+                className="font-semibold text-indigo-600 transition hover:text-indigo-700"
+              >
+                Admin
               </Link>
             )}
             {isAuthenticated && (

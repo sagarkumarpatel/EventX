@@ -1,0 +1,117 @@
+import type {
+  AdminAuditLogDto,
+  AdminBookingSummaryDto,
+  AdminEventSummaryDto,
+  AdminListAuditLogsQueryDto,
+  AdminListBookingsQueryDto,
+  AdminListEventsQueryDto,
+  AdminListUsersQueryDto,
+  AdminModerateEventRequestDto,
+  AdminUpdateUserRequestDto,
+  PaginationMeta,
+  UserProfile,
+} from '@eventx/shared-types';
+import { apiFetch } from './api-client';
+
+export function buildAdminUsersQueryString(query: AdminListUsersQueryDto = {}): string {
+  const params = new URLSearchParams();
+  if (query.role) params.set('role', query.role);
+  if (query.isActive !== undefined) params.set('isActive', String(query.isActive));
+  if (query.search?.trim()) params.set('search', query.search.trim());
+  if (query.page !== undefined) params.set('page', String(query.page));
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
+
+export function buildAdminEventsQueryString(query: AdminListEventsQueryDto = {}): string {
+  const params = new URLSearchParams();
+  if (query.status) params.set('status', query.status);
+  if (query.search?.trim()) params.set('search', query.search.trim());
+  if (query.organizerId?.trim()) params.set('organizerId', query.organizerId.trim());
+  if (query.page !== undefined) params.set('page', String(query.page));
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
+
+export function buildAdminBookingsQueryString(query: AdminListBookingsQueryDto = {}): string {
+  const params = new URLSearchParams();
+  if (query.status) params.set('status', query.status);
+  if (query.eventId?.trim()) params.set('eventId', query.eventId.trim());
+  if (query.userId?.trim()) params.set('userId', query.userId.trim());
+  if (query.from?.trim()) params.set('from', query.from.trim());
+  if (query.to?.trim()) params.set('to', query.to.trim());
+  if (query.page !== undefined) params.set('page', String(query.page));
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
+
+export function buildAdminAuditLogsQueryString(query: AdminListAuditLogsQueryDto = {}): string {
+  const params = new URLSearchParams();
+  if (query.action?.trim()) params.set('action', query.action.trim());
+  if (query.targetType?.trim()) params.set('targetType', query.targetType.trim());
+  if (query.actorId?.trim()) params.set('actorId', query.actorId.trim());
+  if (query.page !== undefined) params.set('page', String(query.page));
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
+
+export async function fetchAdminUsers(
+  query: AdminListUsersQueryDto = {},
+): Promise<{ users: UserProfile[]; meta?: PaginationMeta }> {
+  const qs = buildAdminUsersQueryString(query);
+  const res = await apiFetch<UserProfile[]>(`/admin/users${qs}`);
+  return { users: res.data, meta: res.meta };
+}
+
+export async function updateAdminUser(
+  userId: string,
+  input: AdminUpdateUserRequestDto,
+): Promise<UserProfile> {
+  const res = await apiFetch<UserProfile>(`/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return res.data;
+}
+
+export async function fetchAdminEvents(
+  query: AdminListEventsQueryDto = {},
+): Promise<{ events: AdminEventSummaryDto[]; meta?: PaginationMeta }> {
+  const qs = buildAdminEventsQueryString(query);
+  const res = await apiFetch<AdminEventSummaryDto[]>(`/admin/events${qs}`);
+  return { events: res.data, meta: res.meta };
+}
+
+export async function moderateAdminEvent(
+  eventId: string,
+  input: AdminModerateEventRequestDto,
+): Promise<AdminEventSummaryDto> {
+  const res = await apiFetch<AdminEventSummaryDto>(
+    `/admin/events/${encodeURIComponent(eventId)}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    },
+  );
+  return res.data;
+}
+
+export async function fetchAdminBookings(
+  query: AdminListBookingsQueryDto = {},
+): Promise<{ bookings: AdminBookingSummaryDto[]; meta?: PaginationMeta }> {
+  const qs = buildAdminBookingsQueryString(query);
+  const res = await apiFetch<AdminBookingSummaryDto[]>(`/admin/bookings${qs}`);
+  return { bookings: res.data, meta: res.meta };
+}
+
+export async function fetchAdminAuditLogs(
+  query: AdminListAuditLogsQueryDto = {},
+): Promise<{ logs: AdminAuditLogDto[]; meta?: PaginationMeta }> {
+  const qs = buildAdminAuditLogsQueryString(query);
+  const res = await apiFetch<AdminAuditLogDto[]>(`/admin/audit-logs${qs}`);
+  return { logs: res.data, meta: res.meta };
+}

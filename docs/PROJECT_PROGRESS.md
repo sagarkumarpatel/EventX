@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 10 — Admin Dashboard and Analytics (In Progress)
-**Current Subtask**: Task 10.3 — Admin Backend Module (/api/v1/admin/*) (Completed)
+**Current Subtask**: Task 10.4 — Frontend Admin Dashboard & Analytics UI (Completed)
 
 ---
 
@@ -322,6 +322,11 @@
   - Added admin user oversight & role/activation controls (blocking self-demotion/self-deactivation and atomically revoking active `RefreshToken` sessions upon suspension), platform event oversight/cancellation moderation (invalidating `EventCacheCoordinator` + `AnalyticsCacheCoordinator`), platform booking filters, and `audit_logs` querying.
   - Added PostgreSQL + Redis integration tests in `apps/api/src/modules/admin/admin.test.ts` and verified full suite (`103/103` passing across `32` files).
 
+- **[Phase 10 — Task 10.4]**
+  - Added frontend typed API clients (`apps/web/src/lib/analytics-api.ts`, `apps/web/src/lib/admin-api.ts`) with Vitest unit test coverage (`analytics-api.test.ts`, `admin-api.test.ts`).
+  - Added `ADMIN`-only navigation link in `apps/web/src/components/navbar.tsx` and built `/admin` (`apps/web/src/app/admin/page.tsx`) backed by modular components (`AnalyticsOverviewSection`, `AdminManagementTabs`) with date/event filtering, KPI summary cards, payment breakdown, UTC daily booking/revenue trends, event occupancy & revenue table, and User/Event/Booking/Audit Log management tabs.
+  - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm --filter @eventx/web test` (`23/23` across `8` files), and Next.js production build (`13/13` routes including `/admin`).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -364,7 +369,6 @@
 
 ## Pending Tasks (Phase 10)
 
-- Task 10.4: Implement frontend Admin API clients and `/admin` dashboard UI.
 - Task 10.5: Add analytics architecture docs, run full verification, and close Phase 10.
 
 ---
@@ -386,4 +390,4 @@
 
 ## Next Recommended Task
 
-- **Phase 10 — Task 10.4 (Frontend Admin Dashboard & Analytics UI)**: Add `analytics-api.ts` and `admin-api.ts` clients (with Vitest coverage), add `Admin` navigation link in `Navbar`, and build `/admin` (`apps/web/src/app/admin/page.tsx`) with date/event filters, KPI summary cards, trend bars, event performance table, and User/Event/Booking/Audit Log management tabs.
+- **Phase 10 — Task 10.5 (Analytics Docs, Full Verification & Phase 10 Closure)**: Document admin/analytics query isolation, cache strategy, and RBAC audit trails (`docs/architecture/analytics.md`), run full monorepo verification (`typecheck`, `lint`, `format:check`, `build`, `prisma migrate status`, `pnpm test`), and close Phase 10.

@@ -54,6 +54,9 @@ describe('Auth module integration (PostgreSQL)', () => {
     BCRYPT_ROUNDS: 4,
     RESERVATION_HOLD_TTL_SECONDS: 600,
     HOLD_EXPIRY_SWEEP_INTERVAL_MS: 15_000,
+    PAYMENT_PROVIDER: 'sandbox',
+    PAYMENT_WEBHOOK_SECRET: 'test-webhook-secret-minimum-32-chars-ok',
+    PAYMENT_WEBHOOK_TOLERANCE_SECONDS: 300,
   };
 
   beforeAll(() => {

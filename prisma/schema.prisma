@@ -34,6 +34,21 @@ enum BookingStatus {
   EXPIRED
 }
 
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
 model User {
   id            String         @id @default(uuid()) @db.Uuid
   email         String         @unique @db.VarChar(255)
@@ -48,6 +63,8 @@ model User {
   events          Event[]
   bookings        Booking[]
   idempotencyKeys IdempotencyKey[]
+  payments        Payment[]
+  auditLogs       AuditLog[]
 
   @@map("users")
 }
@@ -193,6 +210,7 @@ model Booking {
   event     Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
   items     BookingItem[]
   heldSeats EventSeat[]   @relation("HeldSeatBooking")
+  payments  Payment[]
 
   @@index([userId, createdAt])
   @@index([eventId, status])
@@ -232,4 +250,69 @@ model IdempotencyKey {
   @@unique([userId, key, requestPath])
   @@index([expiresAt])
   @@map("idempotency_keys")
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  bookingId         String        @map("booking_id") @db.Uuid
+  userId            String        @map("user_id") @db.Uuid
+  provider          String        @db.VarChar(40)
+  providerOrderId   String        @unique @map("provider_order_id") @db.VarChar(128)
+  providerPaymentId String?       @unique @map("provider_payment_id") @db.VarChar(128)
+  status            PaymentStatus @default(PENDING)
+  amountMinor       Int           @map("amount_minor")
+  currency          String        @db.VarChar(3)
+  attemptNumber     Int           @default(1) @map("attempt_number")
+  checkoutUrl       String?       @map("checkout_url") @db.VarChar(500)
+  failureReason     String?       @map("failure_reason") @db.VarChar(500)
+  refundedMinor     Int           @default(0) @map("refunded_minor")
+  refundReason      String?       @map("refund_reason") @db.VarChar(500)
+  providerRefundId  String?       @map("provider_refund_id") @db.VarChar(128)
+  succeededAt       DateTime?     @map("succeeded_at") @db.Timestamptz(3)
+  failedAt          DateTime?     @map("failed_at") @db.Timestamptz(3)
+  refundedAt        DateTime?     @map("refunded_at") @db.Timestamptz(3)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([bookingId, createdAt])
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("payments")
+}
+
+model WebhookEvent {
+  id              String             @id @default(uuid()) @db.Uuid
+  provider        String             @db.VarChar(40)
+  providerEventId String             @map("provider_event_id") @db.VarChar(128)
+  eventType       String             @map("event_type") @db.VarChar(80)
+  payload         Json
+  status          WebhookEventStatus @default(RECEIVED)
+  errorMessage    String?            @map("error_message") @db.VarChar(500)
+  processedAt     DateTime?          @map("processed_at") @db.Timestamptz(3)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([provider, providerEventId])
+  @@index([status, createdAt])
+  @@map("webhook_events")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String   @db.VarChar(80)
+  targetType String   @map("target_type") @db.VarChar(60)
+  targetId   String   @map("target_id") @db.Uuid
+  metadata   Json
+  ipAddress  String?  @map("ip_address") @db.VarChar(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([targetType, targetId])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
 }

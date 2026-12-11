@@ -24,6 +24,8 @@ describe('parseEnv', () => {
     expect(parsed.BCRYPT_ROUNDS).toBe(4);
     expect(parsed.RESERVATION_HOLD_TTL_SECONDS).toBe(600);
     expect(parsed.HOLD_EXPIRY_SWEEP_INTERVAL_MS).toBe(15_000);
+    expect(parsed.PAYMENT_PROVIDER).toBe('sandbox');
+    expect(parsed.PAYMENT_WEBHOOK_TOLERANCE_SECONDS).toBe(300);
   });
 
   it('throws descriptive error when required variables or secrets are invalid', () => {

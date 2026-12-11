@@ -34,6 +34,12 @@ const envSchema = z.object({
   BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(14).default(12),
   RESERVATION_HOLD_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(600),
   HOLD_EXPIRY_SWEEP_INTERVAL_MS: z.coerce.number().int().min(1000).max(300_000).default(15_000),
+  PAYMENT_PROVIDER: z.enum(['sandbox', 'stripe']).default('sandbox'),
+  PAYMENT_WEBHOOK_SECRET: z
+    .string()
+    .min(32, 'PAYMENT_WEBHOOK_SECRET must be at least 32 characters for HMAC verification')
+    .default('eventx-sandbox-webhook-secret-change-in-production-32chars'),
+  PAYMENT_WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
-**Last Updated**: 2026-12-10
-**Current Phase**: Phase 5 — Booking and Reservation Engine (Completed)
-**Current Subtask**: Task 5.5 — API Docs, Sequence Diagrams & Phase 5 Sign-Off (Completed)
+**Last Updated**: 2026-12-11
+**Current Phase**: Phase 6 — Payment Integration (In Progress)
+**Current Subtask**: Task 6.1 — Payments, WebhookEvents & AuditLogs Schema, Env & Shared DTOs (Completed)
 
 ---
 
@@ -16,7 +16,7 @@
 | **3** | Event and Venue Management | Completed |
 | **4** | Seat Inventory Management | Completed |
 | **5** | Booking and Reservation Engine | Completed |
-| **6** | Payment Integration | Pending |
+| **6** | Payment Integration | In Progress |
 | **7** | Asynchronous Messaging and Notifications | Pending |
 | **8** | Caching and Performance Optimization | Pending |
 | **9** | Scalability and Distributed Systems | Pending |
@@ -195,6 +195,13 @@
   - Created Booking + Stale-Safe Reservation Expiry Mermaid sequence diagrams in `docs/diagrams/booking-flow.md`.
   - Verified live Docker containers (`eventx-postgres`, `eventx-redis`, `eventx-rabbitmq` healthy), Prisma schema (`5` migrations up to date on PostgreSQL `5433`), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, full monorepo `pnpm build` (`shared-types`, `api`, `web` `10/10` routes), and `pnpm test` (`62/62` passing across `18` files).
 
+- **[Phase 6 — Task 6.1]**
+  - Added `PaymentStatus`, `WebhookEventStatus`, `Payment` (`payments`), `WebhookEvent` (`webhook_events` with `UNIQUE (provider, provider_event_id)`), and `AuditLog` (`audit_logs`) models in `prisma/schema.prisma`.
+  - Applied migration `20261211033804_add_payments_webhooks_audit_logs` on Docker PostgreSQL (`5433`) and regenerated Prisma Client.
+  - Added `PAYMENT_PROVIDER`, `PAYMENT_WEBHOOK_SECRET`, and `PAYMENT_WEBHOOK_TOLERANCE_SECONDS` to `apps/api/src/config/env.ts`, `.env.example`, and test fixtures.
+  - Added shared payment DTOs in `packages/shared-types/src/payment.ts` and exported from `packages/shared-types`.
+  - Verified `@eventx/shared-types` build, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`62/62` passing across `18` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -219,6 +226,13 @@
 
 - None — Phase 5 deliverables and verification gates are complete.
 
+## Pending Tasks (Phase 6)
+
+- **[Phase 6 — Task 6.2]** Implement `PaymentProviderAdapter`, HMAC-signed Sandbox provider, and core `payments` endpoints (`POST /orders`, `GET /`, `GET /:id`, `GET /:id/verify`).
+- **[Phase 6 — Task 6.3]** Implement raw-body `POST /webhooks/payments` signature verification, deduplication, atomic booking confirmation (`HELD -> BOOKED`), late-payment recovery/auto-refund, manual refund endpoint, and concurrency/webhook tests.
+- **[Phase 6 — Task 6.4]** Implement frontend payment checkout flow on `/bookings/[id]`, Sandbox payment simulator, and `/payments` history page.
+- **[Phase 6 — Task 6.5]** Add `docs/api/payments.md`, `docs/diagrams/payment-flow.md`, live build/smoke verification, and close Phase 6.
+
 ---
 
 ## Technical Decisions Logged So Far
@@ -238,4 +252,4 @@
 
 ## Next Recommended Task
 
-- **Phase 6 — Payment Integration**: Awaiting explicit user approval for the Phase 6 execution plan (payment-provider adapter, `payments` & `webhook_events` tables, signature verification, idempotent webhook processing, payment retries, booking confirmation `HELD -> BOOKED`, late-payment refund/recovery handling, and frontend payment UI).
+- **Phase 6 — Task 6.2**: Implement the `PaymentProviderAdapter` interface, HMAC-SHA256 Sandbox Payment Gateway adapter, and `payments` API module (`POST /api/v1/payments/orders` with `Idempotency-Key`, `GET /api/v1/payments`, `GET /api/v1/payments/:id`, and server-side `GET /api/v1/payments/:id/verify`).

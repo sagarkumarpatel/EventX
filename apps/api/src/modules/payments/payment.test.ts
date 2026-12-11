@@ -178,6 +178,9 @@ describe('Payments module & Sandbox Provider integration (PostgreSQL)', () => {
       });
     }
     if (createdBookingIds.length > 0 || createdPaymentIds.length > 0) {
+      await prisma.outboxEvent.deleteMany({
+        where: { aggregateId: { in: [...createdBookingIds, ...createdPaymentIds] } },
+      });
       await prisma.auditLog.deleteMany({
         where: { targetId: { in: [...createdBookingIds, ...createdPaymentIds] } },
       });

@@ -2,9 +2,12 @@ import { createApp } from './app';
 import { getEnv } from './config/env';
 import { createPrismaClient } from './infrastructure/prisma';
 import { createInfrastructureReadinessProbes } from './infrastructure/readiness';
+import { RabbitMqClient } from './infrastructure/rabbitmq';
 import { createRedisClient } from './infrastructure/redis';
 import { BookingExpiryWorker } from './modules/bookings/booking-expiry.worker';
 import { BookingRepository } from './modules/bookings/booking.repository';
+import { OutboxRelayWorker } from './modules/notifications/outbox-relay.worker';
+import { OutboxRepository } from './modules/notifications/outbox.repository';
 import { createLogger } from './shared/logger';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -32,9 +35,25 @@ function bootstrap(): void {
     logger,
   );
 
+  const rabbitClient = new RabbitMqClient(
+    { url: env.RABBITMQ_URL, retryDelayMs: env.NOTIFICATION_RETRY_DELAY_MS },
+    logger,
+  );
+  const outboxRepo = new OutboxRepository(prisma);
+  const outboxRelayWorker = new OutboxRelayWorker(
+    outboxRepo,
+    rabbitClient,
+    {
+      pollIntervalMs: env.OUTBOX_POLL_INTERVAL_MS,
+      baseRetryDelayMs: env.NOTIFICATION_RETRY_DELAY_MS,
+    },
+    logger,
+  );
+
   const server = app.listen(env.API_PORT, () => {
     logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, 'EventX API server started');
     bookingExpiryWorker.start();
+    outboxRelayWorker.start();
   });
 
   const shutdown = (signal: string): void => {
@@ -53,8 +72,9 @@ function bootstrap(): void {
       }
 
       try {
-        await bookingExpiryWorker.stop();
+        await Promise.allSettled([bookingExpiryWorker.stop(), outboxRelayWorker.stop()]);
         await Promise.allSettled([
+          rabbitClient.close(),
           prisma.$disconnect(),
           redis.status !== 'wait' ? redis.quit() : Promise.resolve('OK'),
         ]);

@@ -9,6 +9,7 @@ import {
   type PrismaClient,
 } from '../../generated/prisma';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors';
+import { insertOutboxEventTx } from '../notifications/outbox.repository';
 import type { ParsedProviderWebhookEvent } from './payment-provider.interface';
 import type { ListPaymentsQuery } from './payment.schema';
 import { paymentDetailInclude, toPaymentDto, type PaymentWithBookingRecord } from './payment.types';
@@ -16,6 +17,7 @@ import { paymentDetailInclude, toPaymentDto, type PaymentWithBookingRecord } fro
 interface LockedBookingForPayment {
   id: string;
   user_id: string;
+  event_id: string;
   status: PrismaBookingStatus;
   total_minor: number;
   currency: string;
@@ -141,7 +143,7 @@ export class PaymentRepository {
       }
 
       const lockedBookings = await tx.$queryRaw<LockedBookingForPayment[]>`
-        SELECT id, user_id, status, total_minor, currency, expires_at
+        SELECT id, user_id, event_id, status, total_minor, currency, expires_at
         FROM bookings
         WHERE id = ${params.bookingId}::uuid
         FOR UPDATE
@@ -278,14 +280,35 @@ export class PaymentRepository {
     paymentId: string,
     reason?: string,
   ): Promise<PaymentWithBookingRecord> {
-    return this.prisma.payment.update({
-      where: { id: paymentId },
-      data: {
-        status: PrismaPaymentStatus.FAILED,
-        failureReason: (reason ?? 'Payment declined by provider').slice(0, 500),
-        failedAt: new Date(),
-      },
-      include: paymentDetailInclude,
+    const cleanReason = (reason ?? 'Payment declined by provider').slice(0, 500);
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.payment.update({
+        where: { id: paymentId },
+        data: {
+          status: PrismaPaymentStatus.FAILED,
+          failureReason: cleanReason,
+          failedAt: new Date(),
+        },
+        include: paymentDetailInclude,
+      });
+
+      await insertOutboxEventTx(tx, {
+        aggregateType: 'PAYMENT',
+        aggregateId: updated.id,
+        eventType: 'payment.failed',
+        routingKey: 'payment.failed',
+        payload: {
+          paymentId: updated.id,
+          bookingId: updated.bookingId,
+          userId: updated.userId,
+          eventId: updated.booking.eventId,
+          amountMinor: updated.amountMinor,
+          currency: updated.currency,
+          reason: cleanReason,
+        },
+      });
+
+      return updated;
     });
   }
 
@@ -373,7 +396,7 @@ export class PaymentRepository {
       }
 
       const lockedBookings = await tx.$queryRaw<LockedBookingForPayment[]>`
-        SELECT id, user_id, status, total_minor, currency, expires_at
+        SELECT id, user_id, event_id, status, total_minor, currency, expires_at
         FROM bookings
         WHERE id = ${payment.booking_id}::uuid
         FOR UPDATE
@@ -404,13 +427,30 @@ export class PaymentRepository {
           };
         }
 
+        const failureReason = (event.failureReason ?? 'Payment failed at gateway').slice(0, 500);
         await tx.payment.update({
           where: { id: payment.id },
           data: {
             status: PrismaPaymentStatus.FAILED,
             providerPaymentId: event.providerPaymentId,
-            failureReason: (event.failureReason ?? 'Payment failed at gateway').slice(0, 500),
+            failureReason,
             failedAt: now,
+          },
+        });
+
+        await insertOutboxEventTx(tx, {
+          aggregateType: 'PAYMENT',
+          aggregateId: payment.id,
+          eventType: 'payment.failed',
+          routingKey: 'payment.failed',
+          payload: {
+            paymentId: payment.id,
+            bookingId: booking.id,
+            userId: payment.user_id,
+            eventId: booking.event_id,
+            amountMinor: payment.amount_minor,
+            currency: payment.currency,
+            reason: failureReason,
           },
         });
 
@@ -490,6 +530,38 @@ export class PaymentRepository {
           },
         });
 
+        await insertOutboxEventTx(tx, {
+          aggregateType: 'PAYMENT',
+          aggregateId: payment.id,
+          eventType: 'payment.succeeded',
+          routingKey: 'payment.succeeded',
+          payload: {
+            paymentId: payment.id,
+            bookingId: booking.id,
+            userId: payment.user_id,
+            eventId: booking.event_id,
+            amountMinor: payment.amount_minor,
+            currency: payment.currency,
+            providerPaymentId: event.providerPaymentId,
+          },
+        });
+
+        await insertOutboxEventTx(tx, {
+          aggregateType: 'BOOKING',
+          aggregateId: booking.id,
+          eventType: 'booking.confirmed',
+          routingKey: 'booking.confirmed',
+          payload: {
+            bookingId: booking.id,
+            userId: payment.user_id,
+            eventId: booking.event_id,
+            totalMinor: booking.total_minor,
+            currency: booking.currency,
+            seatCount: seatIds.length,
+            lateRecovered: false,
+          },
+        });
+
         await tx.webhookEvent.update({
           where: { id: webhookEventId },
           data: { status: PrismaWebhookEventStatus.PROCESSED, processedAt: now },
@@ -553,6 +625,38 @@ export class PaymentRepository {
           },
         });
 
+        await insertOutboxEventTx(tx, {
+          aggregateType: 'PAYMENT',
+          aggregateId: payment.id,
+          eventType: 'payment.succeeded',
+          routingKey: 'payment.succeeded',
+          payload: {
+            paymentId: payment.id,
+            bookingId: booking.id,
+            userId: payment.user_id,
+            eventId: booking.event_id,
+            amountMinor: payment.amount_minor,
+            currency: payment.currency,
+            providerPaymentId: event.providerPaymentId,
+          },
+        });
+
+        await insertOutboxEventTx(tx, {
+          aggregateType: 'BOOKING',
+          aggregateId: booking.id,
+          eventType: 'booking.confirmed',
+          routingKey: 'booking.confirmed',
+          payload: {
+            bookingId: booking.id,
+            userId: payment.user_id,
+            eventId: booking.event_id,
+            totalMinor: booking.total_minor,
+            currency: booking.currency,
+            seatCount: seatIds.length,
+            lateRecovered: true,
+          },
+        });
+
         await tx.webhookEvent.update({
           where: { id: webhookEventId },
           data: { status: PrismaWebhookEventStatus.PROCESSED, processedAt: now },
@@ -575,6 +679,22 @@ export class PaymentRepository {
           status: PrismaPaymentStatus.SUCCEEDED,
           providerPaymentId: event.providerPaymentId,
           succeededAt: now,
+        },
+      });
+
+      await insertOutboxEventTx(tx, {
+        aggregateType: 'PAYMENT',
+        aggregateId: payment.id,
+        eventType: 'payment.succeeded',
+        routingKey: 'payment.succeeded',
+        payload: {
+          paymentId: payment.id,
+          bookingId: booking.id,
+          userId: payment.user_id,
+          eventId: booking.event_id,
+          amountMinor: payment.amount_minor,
+          currency: payment.currency,
+          providerPaymentId: event.providerPaymentId,
         },
       });
 
@@ -672,7 +792,7 @@ export class PaymentRepository {
       }
 
       const lockedBookings = await tx.$queryRaw<LockedBookingForPayment[]>`
-        SELECT id, user_id, status, total_minor, currency, expires_at
+        SELECT id, user_id, event_id, status, total_minor, currency, expires_at
         FROM bookings
         WHERE id = ${payment.booking_id}::uuid
         FOR UPDATE
@@ -743,6 +863,23 @@ export class PaymentRepository {
             providerRefundId: params.providerRefundId,
             reason: params.reason,
           },
+        },
+      });
+
+      await insertOutboxEventTx(tx, {
+        aggregateType: 'PAYMENT',
+        aggregateId: payment.id,
+        eventType: 'payment.refunded',
+        routingKey: 'payment.refunded',
+        payload: {
+          paymentId: payment.id,
+          bookingId: payment.booking_id,
+          userId: payment.user_id,
+          eventId: booking?.event_id,
+          refundedMinor: params.refundedMinor,
+          currency: payment.currency,
+          reason: params.reason,
+          action: params.action,
         },
       });
 

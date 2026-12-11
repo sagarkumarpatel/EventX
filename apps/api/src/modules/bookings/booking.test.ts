@@ -169,6 +169,7 @@ describe('Booking and Reservation module integration (PostgreSQL)', () => {
 
   afterAll(async () => {
     if (createdBookingIds.length > 0) {
+      await prisma.outboxEvent.deleteMany({ where: { aggregateId: { in: createdBookingIds } } });
       await prisma.booking.deleteMany({ where: { id: { in: createdBookingIds } } });
     }
     if (createdEventIds.length > 0) {

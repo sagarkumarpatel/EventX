@@ -6,6 +6,7 @@ import {
   type PrismaClient,
 } from '../../generated/prisma';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors';
+import { insertOutboxEventTx } from '../notifications/outbox.repository';
 import type { ListBookingsQuery } from './booking.schema';
 import {
   bookingDetailInclude,
@@ -30,6 +31,14 @@ interface LockedBookingRow {
 
 interface LockedIdRow {
   id: string;
+}
+
+interface LockedStaleBookingRow {
+  id: string;
+  user_id: string;
+  event_id: string;
+  total_minor: number;
+  currency: string;
 }
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -302,8 +311,8 @@ export class BookingRepository {
     const safeLimit = Math.max(1, Math.min(batchSize, 500));
 
     return this.prisma.$transaction(async (tx) => {
-      const staleBookings = await tx.$queryRaw<LockedIdRow[]>`
-        SELECT id
+      const staleBookings = await tx.$queryRaw<LockedStaleBookingRow[]>`
+        SELECT id, user_id, event_id, total_minor, currency
         FROM bookings
         WHERE status = 'PENDING_PAYMENT'::"BookingStatus"
           AND expires_at <= NOW()
@@ -352,6 +361,22 @@ export class BookingRepository {
           status: PrismaBookingStatus.EXPIRED,
         },
       });
+
+      for (const stale of staleBookings) {
+        await insertOutboxEventTx(tx, {
+          aggregateType: 'BOOKING',
+          aggregateId: stale.id,
+          eventType: 'booking.expired',
+          routingKey: 'booking.expired',
+          payload: {
+            bookingId: stale.id,
+            userId: stale.user_id,
+            eventId: stale.event_id,
+            totalMinor: stale.total_minor,
+            currency: stale.currency,
+          },
+        });
+      }
 
       return staleIds;
     });

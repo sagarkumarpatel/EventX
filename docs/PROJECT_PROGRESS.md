@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 7 — Asynchronous Messaging and Notifications (In Progress)
-**Current Subtask**: Task 7.1 — OutboxEvents & Notifications Schema, Env & Shared DTOs (Completed)
+**Current Subtask**: Task 7.2 — Transactional Outbox Emission, RabbitMQ Topology & Relay Worker (Completed)
 
 ---
 
@@ -232,6 +232,12 @@
   - Added shared notification & outbox DTOs (`packages/shared-types/src/notification.ts`, `enums.ts`) and exported from `@eventx/shared-types`.
   - Verified `@eventx/shared-types` build, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`73/73` passing across `20` files).
 
+- **[Phase 7 — Task 7.2]**
+  - Implemented transactional `outbox_events` emission inside `BookingRepository.expireStaleBookingsBatch` (`booking.expired`) and `PaymentRepository` (`payment.failed`, `payment.succeeded`, `booking.confirmed` with `lateRecovered`, `payment.refunded`) in the same ACID transactions as booking/payment state mutations.
+  - Built durable RabbitMQ topology (`eventx.events`, `eventx.dlx`, `notifications.queue`, `notifications.retry.queue` with DLX re-routing to `notifications.retry`, `notifications.dlq`) and publisher-confirm delivery in `apps/api/src/infrastructure/rabbitmq.ts`.
+  - Implemented `OutboxRepository` (`FOR UPDATE SKIP LOCKED` + 30s claim visibility lease, `markPublished`, `markRetryOrFailed` exponential backoff) and `OutboxRelayWorker` wired into `apps/api/src/server.ts`.
+  - Added `apps/api/src/modules/notifications/outbox.test.ts` (live PostgreSQL + RabbitMQ topology/relay + offline backoff tests) and verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`75/75` passing across `21` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -262,7 +268,6 @@
 
 ## Pending Tasks (Phase 7)
 
-- **[Phase 7 — Task 7.2]** Implement transactional outbox emission inside Booking/Payment repositories, RabbitMQ topology/channel manager (`rabbitmq.ts`), and `OutboxRelayWorker` (`FOR UPDATE SKIP LOCKED` + exponential backoff).
 - **[Phase 7 — Task 7.3]** Implement `EmailSender`, idempotent `NotificationService`, `NotificationConsumerWorker` (manual ack, retry queue, DLQ), `GET /api/v1/notifications`, wire `server.ts`/`app.ts`, and add live RabbitMQ integration tests.
 - **[Phase 7 — Task 7.4]** Implement frontend Notifications inbox (`notifications-api.ts`, tests, `/notifications` page, navbar link).
 - **[Phase 7 — Task 7.5]** Add `docs/api/notifications.md` (with Dead-Letter recovery runbook) & `docs/diagrams/messaging-flow.md`, run full build/live checks, and close Phase 7.
@@ -286,4 +291,4 @@
 
 ## Next Recommended Task
 
-- **Phase 7 — Task 7.2**: Emit atomic `outbox_events` rows inside `PaymentRepository` (`booking.confirmed`, `payment.succeeded`, `payment.failed`, `payment.refunded`) and `BookingRepository` (`booking.expired`), build the RabbitMQ topology & publisher helper in `apps/api/src/infrastructure/rabbitmq.ts`, and implement `OutboxRelayWorker` (`FOR UPDATE SKIP LOCKED`).
+- **Phase 7 — Task 7.3**: Implement `EmailSender`, idempotent `NotificationService` (`UNIQUE (outbox_event_id)`), `NotificationConsumerWorker` (manual ack/nack, per-message TTL retry queue, DLQ escalation), `GET /api/v1/notifications`, wire `server.ts`/`app.ts`, and verify end-to-end async notification delivery.

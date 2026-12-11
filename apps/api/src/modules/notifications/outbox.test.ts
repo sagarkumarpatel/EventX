@@ -218,20 +218,33 @@ describe.sequential('Transactional Outbox & RabbitMQ Topology (PostgreSQL + Rabb
     expect(updatedOutbox.status).toBe(OutboxStatus.PUBLISHED);
     expect(updatedOutbox.publishedAt).not.toBeNull();
 
-    // Verify message actually landed in notifications.queue on RabbitMQ
+    // Verify message actually landed in notifications.queue on RabbitMQ (drain sibling test events if running in parallel)
     const ch = await rabbit.ensureChannel();
-    const msg = await ch.get(NOTIFICATIONS_QUEUE, { noAck: true });
-    expect(msg).not.toBe(false);
-    if (msg) {
+    let matchedMsg: { exchange: string; eventType: string; bookingId: string } | null = null;
+    for (let i = 0; i < 25; i += 1) {
+      const msg = await ch.get(NOTIFICATIONS_QUEUE, { noAck: true });
+      if (!msg) {
+        break;
+      }
       const parsed = JSON.parse(msg.content.toString('utf8')) as {
         id: string;
         eventType: string;
         payload: { bookingId: string };
       };
-      expect(msg.fields.exchange).toBe(EVENTX_EVENTS_EXCHANGE);
-      expect(parsed.eventType).toBe('booking.expired');
-      expect(parsed.payload.bookingId).toBe(booking.id);
+      if (parsed.payload?.bookingId === booking.id) {
+        matchedMsg = {
+          exchange: msg.fields.exchange,
+          eventType: parsed.eventType,
+          bookingId: parsed.payload.bookingId,
+        };
+        break;
+      }
     }
+    expect(matchedMsg).toEqual({
+      exchange: EVENTX_EVENTS_EXCHANGE,
+      eventType: 'booking.expired',
+      bookingId: booking.id,
+    });
   });
 
   it('schedules exponential backoff and transitions outbox event to FAILED when RabbitMQ stays offline', async () => {

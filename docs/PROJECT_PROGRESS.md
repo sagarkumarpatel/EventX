@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-11
-**Current Phase**: Phase 12 — Deployment and Production Readiness (In Progress)
-**Current Subtask**: Task 12.4 — GitHub Actions CI/CD & Deployment Verification Script (Completed)
+**Current Phase**: Phase 12 — Deployment and Production Readiness (Completed — All Phases 0–12 Complete)
+**Current Subtask**: Task 12.5 — Backup & Recovery, Security Review, Docs & Phase 12 Closure (Completed)
 
 ---
 
@@ -22,7 +22,7 @@
 | **9** | Scalability and Distributed Systems | Completed |
 | **10** | Admin Dashboard and Analytics | Completed |
 | **11** | Testing and Reliability | Completed |
-| **12** | Deployment and Production Readiness | In Progress |
+| **12** | Deployment and Production Readiness | Completed |
 
 ---
 
@@ -372,6 +372,12 @@
   - Created `.github/workflows/ci.yml` automating four CI stages on `main` pushes and PRs: `quality` (typecheck, lint, prettier, full workspace build, shared-types & web tests), `integration` (`postgres:16-alpine`, `redis:7-alpine`, `rabbitmq:3.13-management-alpine` + Prisma migrate + `@eventx/api` integration/concurrency suite), `e2e` (Playwright Chromium suite with failure report upload), and `docker-verify` (Compose validation + Buildx builds for `api`, `migrator`, and `web`).
   - Implemented `scripts/verify-prod-deploy.mjs` and wired `pnpm infra:prod:verify` in root `package.json` to validate Docker Compose config, one-shot `migrate` exit status `0`, container health, Nginx edge routing, `/ready`, API upstream load balancing, blocked public `/metrics`, Prometheus active targets, and Grafana `/api/health`; verified end-to-end against live `eventx-prod`.
 
+- **[Phase 12 — Task 12.5]**
+  - Authored `docs/operations/BACKUP_AND_RECOVERY.md` defining PostgreSQL `pg_dump -Fc` backup/restore procedures, WAL/PITR upgrade path, Redis AOF ephemeral recovery, RabbitMQ DLQ + Outbox replay, schema migration safety rules, and RPO/RTO targets.
+  - Authored `docs/security/SECURITY_REVIEW.md` auditing OWASP API Security Top 10 (2023) controls across the codebase alongside explicit production limitations (upstream TLS termination, live payment/SMTP adapter swap, multi-AZ HA managed datastores).
+  - Created `docs/diagrams/deployment-architecture.md` and updated root `README.md` with production stack setup, workspace commands, and full documentation links.
+  - Executed final full-workspace verification across `typecheck`, `lint`, `format:check`, `build`, `pnpm test`, and Playwright `pnpm test:e2e`, closing Phase 12.
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -422,7 +428,7 @@
 
 ## Pending Tasks (Phase 12)
 
-- **Task 12.5**: Backup & recovery runbook, OWASP security review, root `README.md` / architecture docs update, and final stack verification
+- None — Phase 12 deliverables and verification gates are complete.
 
 ---
 
@@ -443,4 +449,4 @@
 
 ## Next Recommended Task
 
-- **Phase 12 — Task 12.5**: Publish backup & recovery strategy (`docs/operations/BACKUP_AND_RECOVERY.md`), OWASP API/App security review & production limitations (`docs/security/SECURITY_REVIEW.md`), update root `README.md` & deployment architecture docs, run final full-suite verification, and close Phase 12.
+- **None — Roadmap Complete (Phases 0–12)**: Review final documentation/tests and approve pushing Phase 12 commits to `origin/main` when ready for cloud deployment.

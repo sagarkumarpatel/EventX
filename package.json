@@ -22,6 +22,7 @@
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
     "infra:ps": "docker compose ps",
+    "infra:prod:verify": "node scripts/verify-prod-deploy.mjs",
     "db:generate": "prisma generate --schema=./prisma/schema.prisma",
     "db:migrate": "prisma migrate dev --schema=./prisma/schema.prisma",
     "db:migrate:deploy": "prisma migrate deploy --schema=./prisma/schema.prisma"

@@ -1,0 +1,291 @@
+name: EventX CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PNPM_VERSION: '10.30.3'
+  NODE_VERSION: '22'
+
+jobs:
+  quality:
+    name: Static Checks, Build & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma Client
+        run: pnpm db:generate
+
+      - name: TypeScript typecheck
+        run: pnpm typecheck
+
+      - name: ESLint check
+        run: pnpm lint
+
+      - name: Prettier format check
+        run: pnpm format:check
+
+      - name: Build all workspace packages
+        run: pnpm build
+
+      - name: Run shared-types unit tests
+        run: pnpm --filter @eventx/shared-types test
+
+      - name: Run frontend unit & component tests
+        run: pnpm --filter @eventx/web test
+
+  integration:
+    name: API Integration & Concurrency Tests
+    runs-on: ubuntu-latest
+    needs: quality
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: eventx
+          POSTGRES_PASSWORD: eventx_ci_test_pw
+          POSTGRES_DB: eventx
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U eventx -d eventx"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+
+      rabbitmq:
+        image: rabbitmq:3.13-management-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: eventx
+          RABBITMQ_DEFAULT_PASS: eventx_ci_test_pw
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd="rabbitmq-diagnostics -q ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://eventx:eventx_ci_test_pw@localhost:5433/eventx?schema=public
+      REDIS_URL: redis://localhost:6379
+      RABBITMQ_URL: amqp://eventx:eventx_ci_test_pw@localhost:5672
+      JWT_ACCESS_SECRET: eventx-ci-test-jwt-secret-minimum-32-characters
+      PAYMENT_WEBHOOK_SECRET: eventx-ci-test-webhook-secret-minimum-32-chars
+      CORS_ORIGIN: http://localhost:3000
+      BCRYPT_ROUNDS: '4'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma Client
+        run: pnpm db:generate
+
+      - name: Apply Prisma migrations
+        run: pnpm db:migrate:deploy
+
+      - name: Run API integration, concurrency, and failure-injection tests
+        run: pnpm --filter @eventx/api test
+
+  e2e:
+    name: Playwright End-to-End Tests
+    runs-on: ubuntu-latest
+    needs: integration
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: eventx
+          POSTGRES_PASSWORD: eventx_ci_test_pw
+          POSTGRES_DB: eventx
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U eventx -d eventx"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+
+      rabbitmq:
+        image: rabbitmq:3.13-management-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: eventx
+          RABBITMQ_DEFAULT_PASS: eventx_ci_test_pw
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd="rabbitmq-diagnostics -q ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://eventx:eventx_ci_test_pw@localhost:5433/eventx?schema=public
+      REDIS_URL: redis://localhost:6379
+      RABBITMQ_URL: amqp://eventx:eventx_ci_test_pw@localhost:5672
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
+      JWT_ACCESS_SECRET: eventx-ci-test-jwt-secret-minimum-32-characters
+      PAYMENT_WEBHOOK_SECRET: eventx-ci-test-webhook-secret-minimum-32-chars
+      CORS_ORIGIN: http://localhost:3000
+      BCRYPT_ROUNDS: '4'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Generate Prisma Client & deploy migrations
+        run: |
+          pnpm db:generate
+          pnpm db:migrate:deploy
+
+      - name: Build production API and frontend bundles
+        run: pnpm build
+
+      - name: Run Playwright E2E suite
+        run: pnpm test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+
+  docker-verify:
+    name: Production Compose & Docker Image Build Verification
+    runs-on: ubuntu-latest
+    needs: quality
+    env:
+      POSTGRES_USER: eventx
+      POSTGRES_PASSWORD: ci_docker_verify_postgres_pw
+      POSTGRES_DB: eventx
+      REDIS_PASSWORD: ci_docker_verify_redis_pw
+      RABBITMQ_USER: eventx
+      RABBITMQ_PASSWORD: ci_docker_verify_rabbitmq_pw
+      JWT_ACCESS_SECRET: eventx-ci-docker-verify-jwt-secret-32chars
+      PAYMENT_WEBHOOK_SECRET: eventx-ci-docker-verify-webhook-secret-32chars
+      GRAFANA_ADMIN_PASSWORD: ci_docker_verify_grafana_pw
+      NEXT_PUBLIC_API_URL: http://localhost:8080/api/v1
+      CORS_ORIGIN: http://localhost:8080
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Validate production Docker Compose config
+        run: docker compose -f docker-compose.prod.yml config --quiet
+
+      - name: Build API runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/api.Dockerfile
+          target: runtime
+          push: false
+          tags: eventx-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build Prisma migrator image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/api.Dockerfile
+          target: migrator
+          push: false
+          tags: eventx-migrator:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build Next.js standalone runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/web.Dockerfile
+          push: false
+          tags: eventx-web:ci
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ env.NEXT_PUBLIC_API_URL }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

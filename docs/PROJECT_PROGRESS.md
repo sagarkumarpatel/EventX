@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 12 — Deployment and Production Readiness (In Progress)
-**Current Subtask**: Task 12.3 — Production Nginx Reverse Proxy & Environment Separation (Completed)
+**Current Subtask**: Task 12.4 — GitHub Actions CI/CD & Deployment Verification Script (Completed)
 
 ---
 
@@ -368,6 +368,10 @@
   - Created `.env.production.example` documenting strict production secret/env configuration and updated `.gitignore` + `.dockerignore` (`!.env.production.example`) while keeping `.env.production` ignored.
   - Wired `nginx.prod.conf` into `docker-compose.prod.yml` and verified live edge routing (`nginx -t`, `GET /` `200 OK`, `GET /api/v1/events` round-robin across `api-1`/`api-2`, `GET /ready` `200 OK`, `GET /metrics` & `/api/v1/metrics` `403`, and internal Prometheus scraping active).
 
+- **[Phase 12 — Task 12.4]**
+  - Created `.github/workflows/ci.yml` automating four CI stages on `main` pushes and PRs: `quality` (typecheck, lint, prettier, full workspace build, shared-types & web tests), `integration` (`postgres:16-alpine`, `redis:7-alpine`, `rabbitmq:3.13-management-alpine` + Prisma migrate + `@eventx/api` integration/concurrency suite), `e2e` (Playwright Chromium suite with failure report upload), and `docker-verify` (Compose validation + Buildx builds for `api`, `migrator`, and `web`).
+  - Implemented `scripts/verify-prod-deploy.mjs` and wired `pnpm infra:prod:verify` in root `package.json` to validate Docker Compose config, one-shot `migrate` exit status `0`, container health, Nginx edge routing, `/ready`, API upstream load balancing, blocked public `/metrics`, Prometheus active targets, and Grafana `/api/health`; verified end-to-end against live `eventx-prod`.
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -418,7 +422,6 @@
 
 ## Pending Tasks (Phase 12)
 
-- **Task 12.4**: CI/CD workflow (`.github/workflows/ci.yml`) & automated deploy/migrate verification script
 - **Task 12.5**: Backup & recovery runbook, OWASP security review, root `README.md` / architecture docs update, and final stack verification
 
 ---
@@ -440,4 +443,4 @@
 
 ## Next Recommended Task
 
-- **Phase 12 — Task 12.4**: Create GitHub Actions CI/CD workflow (`.github/workflows/ci.yml`) running workspace typecheck, lint, formatting, Postgres/Redis/RabbitMQ integration suites, and Docker image build verification.
+- **Phase 12 — Task 12.5**: Publish backup & recovery strategy (`docs/operations/BACKUP_AND_RECOVERY.md`), OWASP API/App security review & production limitations (`docs/security/SECURITY_REVIEW.md`), update root `README.md` & deployment architecture docs, run final full-suite verification, and close Phase 12.

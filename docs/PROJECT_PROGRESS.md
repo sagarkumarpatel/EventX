@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 9 — Scalability and Distributed Systems (In Progress)
-**Current Subtask**: Task 9.2 — Circuit Breaker, Timeouts, Jittered Retries & Resilient Payment Adapter (Completed)
+**Current Subtask**: Task 9.3 — Containerized API Image, Nginx Load Balancer & Multi-Instance Docker Stack (Completed)
 
 ---
 
@@ -292,6 +292,11 @@
   - Wrapped `PaymentProviderAdapter` with `ResilientPaymentProvider` (`apps/api/src/modules/payments/resilient-payment.provider.ts`), updated `PaymentService.simulateSandboxCompletion` capability detection, and wired `GET /api/v1/health/resilience` telemetry in `apps/api/src/app.ts` and `health.routes.ts`.
   - Added unit tests (`apps/api/src/shared/resilience.test.ts`) and live PostgreSQL + gateway outage integration tests (`apps/api/src/modules/payments/resilient-payment.test.ts`, verifying `92/92` passing across `28` test files).
 
+- **[Phase 9 — Task 9.3]**
+  - Created `.dockerignore` and multi-stage Alpine production Dockerfile `infrastructure/docker/api.Dockerfile` (`node:22-alpine`, `openssl`, cached pnpm install, Linux Prisma generate, `pnpm deploy --prod`, non-root `node` user, container healthcheck).
+  - Configured Nginx upstream load balancing (`infrastructure/nginx/nginx.conf`) across `api-1` and `api-2` with `keepalive`, `X-Forwarded-For` / `X-Forwarded-Proto` proxy headers, bounded timeouts, and `/nginx-health`.
+  - Created `docker-compose.scale.yml` (`eventx-api-1`, `eventx-api-2`, `eventx-nginx` on port `8080`) and verified live Docker container health (`6/6` healthy), round-robin `X-Instance-Id` alternation (`api-1` / `api-2`), `/ready` across `postgres`/`redis`/`rabbitmq`, and cross-instance Redis caching (`api-2` `MISS` -> `api-1` `HIT`).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -330,7 +335,6 @@
 
 ## Pending Tasks (Phase 9)
 
-- **[Phase 9 — Task 9.3]** Create multi-stage API Dockerfile, Nginx round-robin load-balancer config (`nginx.conf`), and `docker-compose.scale.yml` (`api-1`, `api-2`, `nginx`), verifying live multi-container routing.
 - **[Phase 9 — Task 9.4]** Harden graceful shutdown/drainage and add multi-instance concurrency & `SKIP LOCKED` worker coordination tests.
 - **[Phase 9 — Task 9.5]** Document horizontal scaling architecture, DB pooling, read-replica consistency trade-offs, and deployment diagrams (`docs/architecture/scalability.md`, `docs/diagrams/scaling-flow.md`, ADRs) and close Phase 9.
 
@@ -353,4 +357,4 @@
 
 ## Next Recommended Task
 
-- **Phase 9 — Task 9.3**: Create the multi-stage API Dockerfile (`infrastructure/docker/api.Dockerfile`, `.dockerignore`), Nginx load-balancer configuration (`infrastructure/nginx/nginx.conf`), and `docker-compose.scale.yml` (`api-1`, `api-2`, `nginx`), and verify live multi-instance routing across both containers.
+- **Phase 9 — Task 9.4**: Harden graceful shutdown & readiness draining in `apps/api/src/server.ts` and `health.service.ts`, and add multi-instance concurrency integration tests verifying parallel `OutboxRelayWorker`, `BookingExpiryWorker`, and `BookingService` instances coordinate safely via PostgreSQL `FOR UPDATE SKIP LOCKED` and unique constraints.

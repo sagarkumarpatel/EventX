@@ -1,0 +1,82 @@
+x-api-environment: &api-env
+  NODE_ENV: ${NODE_ENV:-development}
+  API_PORT: 4000
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-eventx}:${POSTGRES_PASSWORD:-eventx_local_dev_pw}@postgres:5432/${POSTGRES_DB:-eventx}?schema=public
+  REDIS_URL: redis://redis:6379
+  RABBITMQ_URL: amqp://${RABBITMQ_USER:-eventx}:${RABBITMQ_PASSWORD:-eventx_local_dev_pw}@rabbitmq:5672
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-eventx-local-dev-jwt-secret-change-in-production-32chars}
+  JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+  REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-7}
+  BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-12}
+  RESERVATION_HOLD_TTL_SECONDS: ${RESERVATION_HOLD_TTL_SECONDS:-600}
+  HOLD_EXPIRY_SWEEP_INTERVAL_MS: ${HOLD_EXPIRY_SWEEP_INTERVAL_MS:-15000}
+  PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-sandbox}
+  PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-eventx-sandbox-webhook-secret-change-in-production-32chars}
+  PAYMENT_WEBHOOK_TOLERANCE_SECONDS: ${PAYMENT_WEBHOOK_TOLERANCE_SECONDS:-300}
+  OUTBOX_POLL_INTERVAL_MS: ${OUTBOX_POLL_INTERVAL_MS:-2000}
+  NOTIFICATION_MAX_RETRIES: ${NOTIFICATION_MAX_RETRIES:-3}
+  NOTIFICATION_RETRY_DELAY_MS: ${NOTIFICATION_RETRY_DELAY_MS:-5000}
+  EVENT_CACHE_TTL_SECONDS: ${EVENT_CACHE_TTL_SECONDS:-120}
+  EVENT_LIST_CACHE_TTL_SECONDS: ${EVENT_LIST_CACHE_TTL_SECONDS:-60}
+  POPULAR_EVENTS_CACHE_TTL_SECONDS: ${POPULAR_EVENTS_CACHE_TTL_SECONDS:-180}
+  TRUST_PROXY: 1
+  DB_CONNECTION_LIMIT: ${DB_CONNECTION_LIMIT:-15}
+  DB_POOL_TIMEOUT_SECONDS: ${DB_POOL_TIMEOUT_SECONDS:-10}
+  EXTERNAL_CALL_TIMEOUT_MS: ${EXTERNAL_CALL_TIMEOUT_MS:-5000}
+  CIRCUIT_BREAKER_FAILURE_THRESHOLD: ${CIRCUIT_BREAKER_FAILURE_THRESHOLD:-5}
+  CIRCUIT_BREAKER_RESET_MS: ${CIRCUIT_BREAKER_RESET_MS:-30000}
+
+x-api-service: &api-service
+  image: eventx-api:local
+  build:
+    context: .
+    dockerfile: infrastructure/docker/api.Dockerfile
+  restart: unless-stopped
+  networks:
+    - eventx-network
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+
+services:
+  api-1:
+    <<: *api-service
+    container_name: eventx-api-1
+    environment:
+      <<: *api-env
+      INSTANCE_ID: api-1
+
+  api-2:
+    <<: *api-service
+    container_name: eventx-api-2
+    environment:
+      <<: *api-env
+      INSTANCE_ID: api-2
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: eventx-nginx
+    restart: unless-stopped
+    ports:
+      - '${NGINX_PORT:-8080}:80'
+    volumes:
+      - ./infrastructure/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - eventx-network
+    depends_on:
+      api-1:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1/nginx-health']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s

@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 12 — Deployment and Production Readiness (In Progress)
-**Current Subtask**: Task 12.1 — Prometheus `/metrics` Instrumentation & Grafana Provisioning (Completed)
+**Current Subtask**: Task 12.2 — Production Docker Images & Production Compose Stack (Completed)
 
 ---
 
@@ -357,6 +357,12 @@
   - Wired `metrics.middleware` and mounted `GET /metrics` and `GET /api/v1/metrics` in `apps/api/src/app.ts`; verified with Supertest coverage in `apps/api/src/infrastructure/metrics.test.ts`.
   - Added Prometheus scrape configuration (`infrastructure/monitoring/prometheus.yml`) and Grafana provisioning (`infrastructure/monitoring/grafana/provisioning/datasources/prometheus.yml`, `infrastructure/monitoring/grafana/provisioning/dashboards/dashboards.yml`, `infrastructure/monitoring/grafana/dashboards/eventx-overview.json`, and `infrastructure/monitoring/README.md`).
 
+- **[Phase 12 — Task 12.2]**
+  - Enabled opt-in Next.js standalone build output (`NEXT_OUTPUT_STANDALONE=true`) in `apps/web/next.config.ts` and updated `.dockerignore` to allow building `apps/web` inside Docker while avoiding Windows local symlink `EPERM`.
+  - Hardened `infrastructure/docker/api.Dockerfile` with OCI labels and a dedicated `migrator` target (`prisma migrate deploy`), and created `infrastructure/docker/web.Dockerfile` producing a `325MB` non-root standalone runtime image (`eventx-web:prod`).
+  - Created isolated `docker-compose.prod.yml` (`name: eventx-prod`) orchestrating `postgres`, password-protected `redis`, `rabbitmq`, one-shot `migrate`, hardened `api-1` & `api-2`, `web`, `nginx`, `prometheus`, and `grafana`, plus updated `infrastructure/docker/README.md` and Grafana dashboard mount (`/var/lib/grafana/dashboards`).
+  - Verified full Docker image builds and live Compose stack health (`postgres`, `redis`, `rabbitmq`, `migrate` exit `0`, `api-1`, `api-2`, `web`, `nginx`, `prometheus` scraping `api-1`/`api-2`, and `grafana` serving provisioned `EventX API & Resilience Overview` dashboard).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -407,7 +413,6 @@
 
 ## Pending Tasks (Phase 12)
 
-- **Task 12.2**: Production Docker images (`web.Dockerfile`, `api.Dockerfile` hardening) & production compose stack (`docker-compose.prod.yml`)
 - **Task 12.3**: Production Nginx reverse proxy & environment templates (`.env.production.example`)
 - **Task 12.4**: CI/CD workflow (`.github/workflows/ci.yml`) & automated deploy/migrate verification script
 - **Task 12.5**: Backup & recovery runbook, OWASP security review, root `README.md` / architecture docs update, and final stack verification
@@ -431,4 +436,4 @@
 
 ## Next Recommended Task
 
-- **Phase 12 — Task 12.2**: Build production Dockerfiles (`apps/web` standalone multi-stage image & hardened `apps/api` image) and `docker-compose.prod.yml` with Prometheus + Grafana observability stack wiring.
+- **Phase 12 — Task 12.3**: Create production Nginx reverse proxy configuration (`infrastructure/nginx/nginx.prod.conf` routing `/` -> `web`, `/api/` -> `eventx_api`, `/metrics` restricted to internal/private access, security headers, gzip) and `.env.production.example` environment template.

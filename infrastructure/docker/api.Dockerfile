@@ -28,7 +28,17 @@ RUN pnpm --filter @eventx/shared-types build \
   && cp -r /app/packages/shared-types/dist /prod/api/node_modules/@eventx/shared-types/dist \
   && cp -r /app/apps/api/dist /prod/api/dist
 
+FROM builder AS migrator
+
+LABEL org.opencontainers.image.title="eventx-migrator" \
+      org.opencontainers.image.description="EventX Prisma migration runner"
+
+CMD ["pnpm", "exec", "prisma", "migrate", "deploy", "--schema=./prisma/schema.prisma"]
+
 FROM node:22-alpine AS runtime
+
+LABEL org.opencontainers.image.title="eventx-api" \
+      org.opencontainers.image.description="EventX API Server and Background Workers"
 
 RUN apk add --no-cache openssl ca-certificates
 

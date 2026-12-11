@@ -19,6 +19,10 @@ import {
 import { createErrorHandler, notFoundHandler } from './middleware/error-handler';
 import { createRateLimiter, type RedisRateLimitClient } from './middleware/rate-limit';
 import { requestIdMiddleware } from './middleware/request-id';
+import { AdminController } from './modules/admin/admin.controller';
+import { AdminRepository } from './modules/admin/admin.repository';
+import { createAdminRouter } from './modules/admin/admin.routes';
+import { AdminService } from './modules/admin/admin.service';
 import { AnalyticsCacheCoordinator } from './modules/analytics/analytics-cache';
 import { AnalyticsController } from './modules/analytics/analytics.controller';
 import { AnalyticsRepository } from './modules/analytics/analytics.repository';
@@ -269,6 +273,11 @@ export function createApp(options: CreateAppOptions): Express {
     const analyticsService = new AnalyticsService(analyticsRepo, analyticsCache);
     const analyticsController = new AnalyticsController(analyticsService);
     app.use('/api/v1/analytics', createAnalyticsRouter(analyticsController, authenticate));
+
+    const adminRepo = new AdminRepository(prisma);
+    const adminService = new AdminService(adminRepo, eventCache, analyticsCache);
+    const adminController = new AdminController(adminService);
+    app.use('/api/v1/admin', createAdminRouter(adminController, authenticate));
   }
 
   app.use(notFoundHandler);

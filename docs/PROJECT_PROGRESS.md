@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 10 — Admin Dashboard and Analytics (In Progress)
-**Current Subtask**: Task 10.2 — Analytics Backend Module (/api/v1/analytics/*) (Completed)
+**Current Subtask**: Task 10.3 — Admin Backend Module (/api/v1/admin/*) (Completed)
 
 ---
 
@@ -317,6 +317,11 @@
   - Added index-backed PostgreSQL aggregation endpoints (`GET /overview`, `GET /trends`, `GET /events`) supporting `from`/`to` UTC date range and `eventId` filtering, integer minor-unit revenue math (`gross`, `refunded`, `net`), seat occupancy rates, and `X-Cache` Redis caching (`AnalyticsCacheCoordinator`).
   - Added PostgreSQL + Redis integration tests in `apps/api/src/modules/analytics/analytics.test.ts` and verified full suite (`100/100` passing across `31` files).
 
+- **[Phase 10 — Task 10.3]**
+  - Implemented `apps/api/src/modules/admin/` (`admin.types.ts`, `admin.schema.ts`, `admin.repository.ts`, `admin.service.ts`, `admin.controller.ts`, `admin.routes.ts`) and wired `/api/v1/admin` in `apps/api/src/app.ts` with `ADMIN`-only RBAC.
+  - Added admin user oversight & role/activation controls (blocking self-demotion/self-deactivation and atomically revoking active `RefreshToken` sessions upon suspension), platform event oversight/cancellation moderation (invalidating `EventCacheCoordinator` + `AnalyticsCacheCoordinator`), platform booking filters, and `audit_logs` querying.
+  - Added PostgreSQL + Redis integration tests in `apps/api/src/modules/admin/admin.test.ts` and verified full suite (`103/103` passing across `32` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -359,7 +364,6 @@
 
 ## Pending Tasks (Phase 10)
 
-- Task 10.3: Implement `admin` backend module (`/api/v1/admin/*`) with audit-logged management actions and tests.
 - Task 10.4: Implement frontend Admin API clients and `/admin` dashboard UI.
 - Task 10.5: Add analytics architecture docs, run full verification, and close Phase 10.
 
@@ -382,4 +386,4 @@
 
 ## Next Recommended Task
 
-- **Phase 10 — Task 10.3 (`Admin` Backend Module)**: Implement `ADMIN`-only `/api/v1/admin/*` management & audit endpoints (user listing, activation/role updates with self-lockout guard + refresh token revocation, event oversight/moderation, booking listing, and `audit_logs` viewer) with transactional `AuditLog` entries and integration tests.
+- **Phase 10 — Task 10.4 (Frontend Admin Dashboard & Analytics UI)**: Add `analytics-api.ts` and `admin-api.ts` clients (with Vitest coverage), add `Admin` navigation link in `Navbar`, and build `/admin` (`apps/web/src/app/admin/page.tsx`) with date/event filters, KPI summary cards, trend bars, event performance table, and User/Event/Booking/Audit Log management tabs.

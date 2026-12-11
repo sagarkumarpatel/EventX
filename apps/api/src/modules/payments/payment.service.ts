@@ -3,12 +3,17 @@ import {
   UserRole,
   type PaginationMeta,
   type PaymentDto,
+  type WebhookProcessingResultDto,
 } from '@eventx/shared-types';
 import type { Logger } from 'pino';
 import { hashToken } from '../../shared/crypto';
 import { ForbiddenError, NotFoundError } from '../../shared/errors';
 import type { AuthenticatedUser } from '../../types/express';
-import type { PaymentProviderAdapter } from './payment-provider.interface';
+import type { RedisHoldTracker } from '../bookings/booking.types';
+import type {
+  ParsedProviderWebhookEvent,
+  PaymentProviderAdapter,
+} from './payment-provider.interface';
 import type { PaymentRepository } from './payment.repository';
 import type { CreatePaymentOrderInput, ListPaymentsQuery } from './payment.schema';
 import {
@@ -17,12 +22,88 @@ import {
   type PaymentVerificationResponse,
 } from './payment.types';
 
+const HOLD_KEY_PREFIX = 'hold:booking:';
+
 export class PaymentService {
   constructor(
     private readonly paymentRepo: PaymentRepository,
     private readonly provider: PaymentProviderAdapter,
     private readonly logger?: Logger,
+    private readonly redis?: RedisHoldTracker,
   ) {}
+
+  private async clearHoldFromRedis(bookingId: string): Promise<void> {
+    if (!this.redis || typeof this.redis.del !== 'function') {
+      return;
+    }
+
+    try {
+      await this.redis.del(`${HOLD_KEY_PREFIX}${bookingId}`);
+    } catch (err) {
+      this.logger?.warn({ err, bookingId }, 'Failed to clear hold key in Redis after payment');
+    }
+  }
+
+  private async applyVerifiedEvent(
+    event: ParsedProviderWebhookEvent,
+  ): Promise<WebhookProcessingResultDto> {
+    const result = await this.paymentRepo.processWebhookEventAtomic({
+      provider: this.provider.providerName,
+      event,
+    });
+
+    if (result.deduplicated) {
+      return {
+        received: true,
+        deduplicated: true,
+        providerEventId: event.providerEventId,
+        outcome: result.outcome,
+      };
+    }
+
+    if (result.needsAutoRefund) {
+      const autoReason =
+        'Automatic refund: payment succeeded after reservation hold expired and seats were unavailable';
+      const refund = await this.provider.refundPayment({
+        providerPaymentId: result.providerPaymentId,
+        amountMinor: result.amountMinor,
+        currency: result.currency,
+        reason: autoReason,
+        idempotencyKey: `auto-refund:${result.paymentId}`,
+      });
+
+      await this.paymentRepo.finalizeRefundAtomic({
+        paymentId: result.paymentId,
+        actorId: null,
+        action: 'LATE_PAYMENT_AUTO_REFUNDED',
+        refundedMinor: refund.refundedMinor,
+        providerRefundId: refund.providerRefundId,
+        reason: autoReason,
+      });
+
+      return {
+        received: true,
+        deduplicated: false,
+        providerEventId: event.providerEventId,
+        paymentId: result.paymentId,
+        bookingId: result.bookingId,
+        outcome: 'LATE_PAYMENT_AUTO_REFUNDED',
+      };
+    }
+
+    if (result.outcome === 'CONFIRMED' || result.outcome === 'LATE_PAYMENT_RECOVERED') {
+      await this.clearHoldFromRedis(result.bookingId);
+    }
+
+    return {
+      received: true,
+      deduplicated: false,
+      providerEventId: event.providerEventId,
+      paymentId: result.paymentId,
+      bookingId: result.bookingId,
+      outcome: result.outcome,
+    };
+  }
 
   public async createPaymentOrder(
     actor: AuthenticatedUser,
@@ -84,6 +165,15 @@ export class PaymentService {
       statusCode: 201,
       payment: toPaymentDto(saved),
     };
+  }
+
+  public async handleWebhook(
+    rawBody: Buffer,
+    signatureHeader: string | undefined,
+  ): Promise<WebhookProcessingResultDto> {
+    this.provider.verifyWebhookSignature(rawBody, signatureHeader);
+    const event = this.provider.parseWebhookEvent(rawBody);
+    return this.applyVerifiedEvent(event);
   }
 
   public async listPayments(
@@ -159,10 +249,66 @@ export class PaymentService {
       };
     }
 
+    if (providerResult.status === 'SUCCEEDED') {
+      await this.applyVerifiedEvent({
+        providerEventId: `verify:${payment.providerOrderId}`,
+        eventType: 'payment.succeeded',
+        providerOrderId: payment.providerOrderId,
+        providerPaymentId: providerResult.providerPaymentId,
+        amountMinor: payment.amountMinor,
+        currency: payment.currency,
+        rawPayload: {
+          source: 'server_verify',
+          providerOrderId: payment.providerOrderId,
+          providerPaymentId: providerResult.providerPaymentId,
+        },
+      });
+      const refreshed = await this.paymentRepo.findById(payment.id);
+      return {
+        payment: refreshed ? toPaymentDto(refreshed) : dto,
+        providerStatus: 'SUCCEEDED',
+        synchronized: true,
+      };
+    }
+
     return {
       payment: dto,
       providerStatus: providerResult.status,
       synchronized: false,
     };
+  }
+
+  public async refundPayment(
+    actor: AuthenticatedUser,
+    paymentId: string,
+    reason: string,
+    ipAddress?: string,
+  ): Promise<PaymentDto> {
+    const prepared = await this.paymentRepo.prepareManualRefund({
+      paymentId,
+      actorId: actor.id,
+      isAdmin: actor.role === UserRole.ADMIN,
+    });
+
+    const refundResult = await this.provider.refundPayment({
+      providerPaymentId: prepared.providerPaymentId,
+      amountMinor: prepared.amountMinor,
+      currency: prepared.currency,
+      reason,
+      idempotencyKey: `refund:${prepared.paymentId}`,
+    });
+
+    const updated = await this.paymentRepo.finalizeRefundAtomic({
+      paymentId: prepared.paymentId,
+      actorId: actor.id,
+      action: 'PAYMENT_REFUNDED',
+      refundedMinor: refundResult.refundedMinor,
+      providerRefundId: refundResult.providerRefundId,
+      reason,
+      ipAddress,
+    });
+
+    await this.clearHoldFromRedis(prepared.bookingId);
+    return toPaymentDto(updated);
   }
 }

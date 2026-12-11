@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 6 — Payment Integration (In Progress)
-**Current Subtask**: Task 6.2 — Payment Adapter, Sandbox Provider & Payment Order APIs (Completed)
+**Current Subtask**: Task 6.3 — Raw-Body Webhooks, Atomic Confirmation, Late Recovery & Refunds (Completed)
 
 ---
 
@@ -207,6 +207,12 @@
   - Implemented `SandboxPaymentProvider` with HMAC-SHA256 (`t=...,v1=...`) signature generation/verification (`timingSafeEqual` + timestamp replay window), server-derived `booking.totalMinor` pricing, two-phase order initiation (never holding DB locks across gateway calls), `Idempotency-Key` replay/conflict enforcement, duplicate active payment prevention, gateway failure recovery, and `GET /api/v1/payments/:id/verify` synchronization.
   - Added PostgreSQL integration tests in `payment.test.ts` (`65/65` workspace tests passing across `19` files).
 
+- **[Phase 6 — Task 6.3]**
+  - Wired raw-body buffer capture (`req.rawBody`) inside `express.json({ verify })` in `apps/api/src/app.ts` and `apps/api/src/types/express.d.ts`, and mounted `POST /api/v1/webhooks/payments` + `POST /api/v1/payments/:id/refund`.
+  - Implemented `processWebhookEventAtomic` verifying raw-body HMAC signatures, deduplicating `(provider, provider_event_id)` in `webhook_events`, atomically confirming `PENDING_PAYMENT -> CONFIRMED` (`HELD -> BOOKED`), and enforcing the explicit late-payment recovery policy (`LATE_PAYMENT_RECOVERED` if original seats remain `AVAILABLE`, or `LATE_PAYMENT_AUTO_REFUNDED` + `AuditLog` if seats were reassigned).
+  - Implemented auditable manual refunds (`POST /api/v1/payments/:id/refund`) releasing `BOOKED -> AVAILABLE` seats cleanly with double-refund rejection (`409`).
+  - Expanded `payment.test.ts` (`7` PostgreSQL tests total; `69/69` workspace tests passing across `19` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -233,7 +239,6 @@
 
 ## Pending Tasks (Phase 6)
 
-- **[Phase 6 — Task 6.3]** Implement raw-body `POST /webhooks/payments` signature verification, deduplication, atomic booking confirmation (`HELD -> BOOKED`), late-payment recovery/auto-refund, manual refund endpoint, and concurrency/webhook tests.
 - **[Phase 6 — Task 6.4]** Implement frontend payment checkout flow on `/bookings/[id]`, Sandbox payment simulator, and `/payments` history page.
 - **[Phase 6 — Task 6.5]** Add `docs/api/payments.md`, `docs/diagrams/payment-flow.md`, live build/smoke verification, and close Phase 6.
 
@@ -256,4 +261,4 @@
 
 ## Next Recommended Task
 
-- **Phase 6 — Task 6.3**: Implement raw-body `POST /api/v1/webhooks/payments` signature verification & `webhook_events` deduplication, atomic `PENDING_PAYMENT -> CONFIRMED` (`HELD -> BOOKED`), late-payment recovery / automatic refund + `audit_logs`, manual `POST /api/v1/payments/:id/refund`, and webhook/race tests in `payment.test.ts`.
+- **Phase 6 — Task 6.4**: Implement the frontend Checkout Payment flow on `/bookings/[id]` (server-created payment order, Sandbox gateway confirmation/failure simulation triggering real HMAC-signed webhook callbacks, retry flow, and refund trigger) plus `/payments` customer payment history page and Vitest helper unit tests.

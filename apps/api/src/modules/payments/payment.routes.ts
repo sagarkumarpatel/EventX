@@ -11,6 +11,15 @@ export function createPaymentsRouter(
   router.get('/', authenticate, controller.listMine);
   router.get('/:id', authenticate, controller.getById);
   router.get('/:id/verify', authenticate, controller.verify);
+  router.post('/:id/refund', authenticate, controller.refund);
+
+  return router;
+}
+
+export function createPaymentWebhookRouter(controller: PaymentController): Router {
+  const router = Router();
+
+  router.post('/payments', controller.handleWebhook);
 
   return router;
 }

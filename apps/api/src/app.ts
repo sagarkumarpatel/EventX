@@ -36,7 +36,10 @@ import { InventoryService } from './modules/inventory/inventory.service';
 import type { PaymentProviderAdapter } from './modules/payments/payment-provider.interface';
 import { PaymentController } from './modules/payments/payment.controller';
 import { PaymentRepository } from './modules/payments/payment.repository';
-import { createPaymentsRouter } from './modules/payments/payment.routes';
+import {
+  createPaymentsRouter,
+  createPaymentWebhookRouter,
+} from './modules/payments/payment.routes';
 import { PaymentService } from './modules/payments/payment.service';
 import { SandboxPaymentProvider } from './modules/payments/sandbox-payment.provider';
 import { UsersController } from './modules/users/users.controller';
@@ -91,7 +94,14 @@ export function createApp(options: CreateAppOptions): Express {
     }),
   );
   app.use(compression());
-  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request).rawBody = buf;
+      },
+    }),
+  );
   app.use(cookieParser());
 
   const healthRouter = createHealthRouter(readinessProbes);
@@ -163,9 +173,10 @@ export function createApp(options: CreateAppOptions): Express {
         toleranceSeconds: env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS,
       });
     const paymentRepo = new PaymentRepository(prisma);
-    const paymentService = new PaymentService(paymentRepo, paymentProvider, logger);
+    const paymentService = new PaymentService(paymentRepo, paymentProvider, logger, redis);
     const paymentController = new PaymentController(paymentService);
     app.use('/api/v1/payments', createPaymentsRouter(paymentController, authenticate));
+    app.use('/api/v1/webhooks', createPaymentWebhookRouter(paymentController));
   }
 
   app.use(notFoundHandler);

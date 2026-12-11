@@ -1,11 +1,12 @@
 import type { NextFunction, Request, Response } from 'express';
-import { UnauthorizedError } from '../../shared/errors';
+import { BadRequestError, UnauthorizedError } from '../../shared/errors';
 import { sendSuccess } from '../../shared/response';
 import {
   createPaymentOrderSchema,
   listPaymentsQuerySchema,
   paymentIdParamSchema,
   paymentIdempotencyKeySchema,
+  refundPaymentSchema,
 } from './payment.schema';
 import type { PaymentService } from './payment.service';
 
@@ -74,6 +75,36 @@ export class PaymentController {
       const { id } = paymentIdParamSchema.parse(req.params);
       const verification = await this.paymentService.verifyPaymentStatus(req.user, id);
       sendSuccess(res, verification, 200);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public refund = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+
+      const { id } = paymentIdParamSchema.parse(req.params);
+      const { reason } = refundPaymentSchema.parse(req.body);
+      const payment = await this.paymentService.refundPayment(req.user, id, reason, req.ip);
+      sendSuccess(res, payment, 200);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public handleWebhook = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const rawBody = req.rawBody;
+      if (!rawBody || !Buffer.isBuffer(rawBody) || rawBody.length === 0) {
+        throw new BadRequestError('Webhook raw request body is required');
+      }
+
+      const signature = req.header('x-payment-signature');
+      const result = await this.paymentService.handleWebhook(rawBody, signature);
+      sendSuccess(res, result, 200);
     } catch (error) {
       next(error);
     }

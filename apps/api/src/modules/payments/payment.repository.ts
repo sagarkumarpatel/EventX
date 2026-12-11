@@ -1,14 +1,17 @@
 import crypto from 'node:crypto';
+import type { PaymentDto } from '@eventx/shared-types';
 import {
   BookingStatus as PrismaBookingStatus,
   PaymentStatus as PrismaPaymentStatus,
   Prisma,
+  SeatStatus as PrismaSeatStatus,
+  WebhookEventStatus as PrismaWebhookEventStatus,
   type PrismaClient,
 } from '../../generated/prisma';
-import { ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors';
+import type { ParsedProviderWebhookEvent } from './payment-provider.interface';
 import type { ListPaymentsQuery } from './payment.schema';
 import { paymentDetailInclude, toPaymentDto, type PaymentWithBookingRecord } from './payment.types';
-import type { PaymentDto } from '@eventx/shared-types';
 
 interface LockedBookingForPayment {
   id: string;
@@ -17,6 +20,60 @@ interface LockedBookingForPayment {
   total_minor: number;
   currency: string;
   expires_at: Date;
+}
+
+interface LockedPaymentForSettlement {
+  id: string;
+  booking_id: string;
+  user_id: string;
+  status: PrismaPaymentStatus;
+  amount_minor: number;
+  currency: string;
+  provider_payment_id: string | null;
+}
+
+interface LockedBookingSeatRow {
+  id: string;
+  status: PrismaSeatStatus;
+  held_by_booking_id: string | null;
+}
+
+interface LockedRefundBookingMeta {
+  id: string;
+  status: PrismaBookingStatus;
+  starts_at: Date;
+}
+
+export type WebhookSettlementOutcome =
+  | {
+      deduplicated: true;
+      outcome: 'DUPLICATE_IGNORED';
+      needsAutoRefund: false;
+    }
+  | {
+      deduplicated: false;
+      outcome: 'CONFIRMED' | 'LATE_PAYMENT_RECOVERED' | 'FAILED' | 'ALREADY_SETTLED' | 'IGNORED';
+      paymentId: string;
+      bookingId: string;
+      needsAutoRefund: false;
+    }
+  | {
+      deduplicated: false;
+      outcome: 'LATE_PAYMENT_NEEDS_REFUND';
+      paymentId: string;
+      bookingId: string;
+      providerPaymentId: string;
+      amountMinor: number;
+      currency: string;
+      needsAutoRefund: true;
+    };
+
+export interface PreparedManualRefund {
+  paymentId: string;
+  bookingId: string;
+  providerPaymentId: string;
+  amountMinor: number;
+  currency: string;
 }
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -266,5 +323,430 @@ export class PaymentRepository {
     ]);
 
     return { items, total };
+  }
+
+  public async processWebhookEventAtomic(params: {
+    provider: string;
+    event: ParsedProviderWebhookEvent;
+  }): Promise<WebhookSettlementOutcome> {
+    const { provider, event } = params;
+
+    return this.prisma.$transaction(async (tx) => {
+      let webhookEventId: string;
+      try {
+        const createdWebhook = await tx.webhookEvent.create({
+          data: {
+            provider,
+            providerEventId: event.providerEventId,
+            eventType: event.eventType,
+            payload: event.rawPayload as Prisma.InputJsonValue,
+            status: PrismaWebhookEventStatus.RECEIVED,
+          },
+          select: { id: true },
+        });
+        webhookEventId = createdWebhook.id;
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          return {
+            deduplicated: true,
+            outcome: 'DUPLICATE_IGNORED',
+            needsAutoRefund: false,
+          };
+        }
+        throw err;
+      }
+
+      const lockedPayments = await tx.$queryRaw<LockedPaymentForSettlement[]>`
+        SELECT id, booking_id, user_id, status, amount_minor, currency, provider_payment_id
+        FROM payments
+        WHERE provider_order_id = ${event.providerOrderId}
+        FOR UPDATE
+      `;
+
+      const payment = lockedPayments[0];
+      if (!payment) {
+        throw new NotFoundError('Payment order not found for webhook event');
+      }
+
+      if (payment.amount_minor !== event.amountMinor || payment.currency !== event.currency) {
+        throw new BadRequestError('Webhook amount or currency does not match payment record');
+      }
+
+      const lockedBookings = await tx.$queryRaw<LockedBookingForPayment[]>`
+        SELECT id, user_id, status, total_minor, currency, expires_at
+        FROM bookings
+        WHERE id = ${payment.booking_id}::uuid
+        FOR UPDATE
+      `;
+
+      const booking = lockedBookings[0];
+      if (!booking) {
+        throw new NotFoundError('Booking not found for payment record');
+      }
+
+      const now = new Date();
+
+      if (event.eventType === 'payment.failed') {
+        if (
+          payment.status === PrismaPaymentStatus.SUCCEEDED ||
+          payment.status === PrismaPaymentStatus.REFUNDED
+        ) {
+          await tx.webhookEvent.update({
+            where: { id: webhookEventId },
+            data: { status: PrismaWebhookEventStatus.IGNORED, processedAt: now },
+          });
+          return {
+            deduplicated: false,
+            outcome: 'ALREADY_SETTLED',
+            paymentId: payment.id,
+            bookingId: booking.id,
+            needsAutoRefund: false,
+          };
+        }
+
+        await tx.payment.update({
+          where: { id: payment.id },
+          data: {
+            status: PrismaPaymentStatus.FAILED,
+            providerPaymentId: event.providerPaymentId,
+            failureReason: (event.failureReason ?? 'Payment failed at gateway').slice(0, 500),
+            failedAt: now,
+          },
+        });
+
+        await tx.webhookEvent.update({
+          where: { id: webhookEventId },
+          data: { status: PrismaWebhookEventStatus.PROCESSED, processedAt: now },
+        });
+
+        return {
+          deduplicated: false,
+          outcome: 'FAILED',
+          paymentId: payment.id,
+          bookingId: booking.id,
+          needsAutoRefund: false,
+        };
+      }
+
+      // event.eventType === 'payment.succeeded'
+      if (
+        payment.status === PrismaPaymentStatus.SUCCEEDED ||
+        payment.status === PrismaPaymentStatus.REFUNDED
+      ) {
+        await tx.webhookEvent.update({
+          where: { id: webhookEventId },
+          data: { status: PrismaWebhookEventStatus.IGNORED, processedAt: now },
+        });
+        return {
+          deduplicated: false,
+          outcome: 'ALREADY_SETTLED',
+          paymentId: payment.id,
+          bookingId: booking.id,
+          needsAutoRefund: false,
+        };
+      }
+
+      const bookingSeats = await tx.$queryRaw<LockedBookingSeatRow[]>`
+        SELECT es.id, es.status, es.held_by_booking_id
+        FROM booking_items bi
+        INNER JOIN event_seats es ON es.id = bi.event_seat_id
+        WHERE bi.booking_id = ${booking.id}::uuid
+        ORDER BY es.id ASC
+        FOR UPDATE OF es
+      `;
+
+      const seatIds = bookingSeats.map((s) => s.id);
+      const allSeatsHeldByThisBooking =
+        bookingSeats.length > 0 &&
+        bookingSeats.every(
+          (s) => s.status === PrismaSeatStatus.HELD && s.held_by_booking_id === booking.id,
+        );
+
+      if (booking.status === PrismaBookingStatus.PENDING_PAYMENT && allSeatsHeldByThisBooking) {
+        await tx.eventSeat.updateMany({
+          where: { id: { in: seatIds } },
+          data: {
+            status: PrismaSeatStatus.BOOKED,
+            heldByBookingId: booking.id,
+            holdExpiresAt: null,
+            version: { increment: 1 },
+          },
+        });
+
+        await tx.booking.update({
+          where: { id: booking.id },
+          data: {
+            status: PrismaBookingStatus.CONFIRMED,
+            confirmedAt: now,
+          },
+        });
+
+        await tx.payment.update({
+          where: { id: payment.id },
+          data: {
+            status: PrismaPaymentStatus.SUCCEEDED,
+            providerPaymentId: event.providerPaymentId,
+            succeededAt: now,
+          },
+        });
+
+        await tx.webhookEvent.update({
+          where: { id: webhookEventId },
+          data: { status: PrismaWebhookEventStatus.PROCESSED, processedAt: now },
+        });
+
+        return {
+          deduplicated: false,
+          outcome: 'CONFIRMED',
+          paymentId: payment.id,
+          bookingId: booking.id,
+          needsAutoRefund: false,
+        };
+      }
+
+      const allSeatsReacquirable =
+        booking.status === PrismaBookingStatus.EXPIRED &&
+        bookingSeats.length > 0 &&
+        bookingSeats.every(
+          (s) => s.status === PrismaSeatStatus.AVAILABLE && s.held_by_booking_id === null,
+        );
+
+      if (allSeatsReacquirable) {
+        await tx.eventSeat.updateMany({
+          where: { id: { in: seatIds } },
+          data: {
+            status: PrismaSeatStatus.BOOKED,
+            heldByBookingId: booking.id,
+            holdExpiresAt: null,
+            version: { increment: 1 },
+          },
+        });
+
+        await tx.booking.update({
+          where: { id: booking.id },
+          data: {
+            status: PrismaBookingStatus.CONFIRMED,
+            confirmedAt: now,
+          },
+        });
+
+        await tx.payment.update({
+          where: { id: payment.id },
+          data: {
+            status: PrismaPaymentStatus.SUCCEEDED,
+            providerPaymentId: event.providerPaymentId,
+            succeededAt: now,
+          },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            actorId: payment.user_id,
+            action: 'LATE_PAYMENT_RECOVERED',
+            targetType: 'BOOKING',
+            targetId: booking.id,
+            metadata: {
+              paymentId: payment.id,
+              providerEventId: event.providerEventId,
+              recoveredSeatIds: seatIds,
+            },
+          },
+        });
+
+        await tx.webhookEvent.update({
+          where: { id: webhookEventId },
+          data: { status: PrismaWebhookEventStatus.PROCESSED, processedAt: now },
+        });
+
+        return {
+          deduplicated: false,
+          outcome: 'LATE_PAYMENT_RECOVERED',
+          paymentId: payment.id,
+          bookingId: booking.id,
+          needsAutoRefund: false,
+        };
+      }
+
+      // Late payment after expiry/cancellation where seats cannot be safely re-acquired:
+      // record payment success first, then trigger automatic auditable refund outside DB lock.
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: PrismaPaymentStatus.SUCCEEDED,
+          providerPaymentId: event.providerPaymentId,
+          succeededAt: now,
+        },
+      });
+
+      await tx.webhookEvent.update({
+        where: { id: webhookEventId },
+        data: { status: PrismaWebhookEventStatus.PROCESSED, processedAt: now },
+      });
+
+      return {
+        deduplicated: false,
+        outcome: 'LATE_PAYMENT_NEEDS_REFUND',
+        paymentId: payment.id,
+        bookingId: booking.id,
+        providerPaymentId: event.providerPaymentId,
+        amountMinor: payment.amount_minor,
+        currency: payment.currency,
+        needsAutoRefund: true,
+      };
+    });
+  }
+
+  public async prepareManualRefund(params: {
+    paymentId: string;
+    actorId: string;
+    isAdmin: boolean;
+  }): Promise<PreparedManualRefund> {
+    return this.prisma.$transaction(async (tx) => {
+      const lockedPayments = await tx.$queryRaw<LockedPaymentForSettlement[]>`
+        SELECT id, booking_id, user_id, status, amount_minor, currency, provider_payment_id
+        FROM payments
+        WHERE id = ${params.paymentId}::uuid
+        FOR UPDATE
+      `;
+
+      const payment = lockedPayments[0];
+      if (!payment) {
+        throw new NotFoundError('Payment not found');
+      }
+
+      if (!params.isAdmin && payment.user_id !== params.actorId) {
+        throw new ForbiddenError('You do not have permission to refund this payment');
+      }
+
+      if (payment.status !== PrismaPaymentStatus.SUCCEEDED) {
+        throw new ConflictError(`Cannot refund payment in status ${payment.status}`);
+      }
+
+      const bookingRows = await tx.$queryRaw<LockedRefundBookingMeta[]>`
+        SELECT b.id, b.status, e.starts_at
+        FROM bookings b
+        INNER JOIN events e ON e.id = b.event_id
+        WHERE b.id = ${payment.booking_id}::uuid
+        FOR UPDATE OF b
+      `;
+
+      const booking = bookingRows[0];
+      if (!booking) {
+        throw new NotFoundError('Associated booking not found');
+      }
+
+      if (!params.isAdmin && booking.starts_at <= new Date()) {
+        throw new BadRequestError('Refunds after an event has started require admin approval');
+      }
+
+      return {
+        paymentId: payment.id,
+        bookingId: booking.id,
+        providerPaymentId: payment.provider_payment_id ?? payment.id,
+        amountMinor: payment.amount_minor,
+        currency: payment.currency,
+      };
+    });
+  }
+
+  public async finalizeRefundAtomic(params: {
+    paymentId: string;
+    actorId: string | null;
+    action: 'PAYMENT_REFUNDED' | 'LATE_PAYMENT_AUTO_REFUNDED';
+    refundedMinor: number;
+    providerRefundId: string;
+    reason: string;
+    ipAddress?: string;
+  }): Promise<PaymentWithBookingRecord> {
+    return this.prisma.$transaction(async (tx) => {
+      const lockedPayments = await tx.$queryRaw<LockedPaymentForSettlement[]>`
+        SELECT id, booking_id, user_id, status, amount_minor, currency, provider_payment_id
+        FROM payments
+        WHERE id = ${params.paymentId}::uuid
+        FOR UPDATE
+      `;
+
+      const payment = lockedPayments[0];
+      if (!payment) {
+        throw new NotFoundError('Payment not found');
+      }
+
+      const lockedBookings = await tx.$queryRaw<LockedBookingForPayment[]>`
+        SELECT id, user_id, status, total_minor, currency, expires_at
+        FROM bookings
+        WHERE id = ${payment.booking_id}::uuid
+        FOR UPDATE
+      `;
+
+      const booking = lockedBookings[0];
+      const now = new Date();
+
+      if (booking && booking.status === PrismaBookingStatus.CONFIRMED) {
+        const bookedSeats = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id
+          FROM event_seats
+          WHERE held_by_booking_id = ${booking.id}::uuid
+            AND status = 'BOOKED'::"SeatStatus"
+          ORDER BY id ASC
+          FOR UPDATE
+        `;
+
+        if (bookedSeats.length > 0) {
+          await tx.eventSeat.updateMany({
+            where: {
+              id: { in: bookedSeats.map((s) => s.id) },
+              heldByBookingId: booking.id,
+              status: PrismaSeatStatus.BOOKED,
+            },
+            data: {
+              status: PrismaSeatStatus.AVAILABLE,
+              heldByBookingId: null,
+              holdExpiresAt: null,
+              version: { increment: 1 },
+            },
+          });
+        }
+
+        await tx.booking.update({
+          where: { id: booking.id },
+          data: {
+            status: PrismaBookingStatus.CANCELLED,
+            cancelledAt: now,
+          },
+        });
+      }
+
+      const updatedPayment = await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: PrismaPaymentStatus.REFUNDED,
+          refundedMinor: params.refundedMinor,
+          providerRefundId: params.providerRefundId,
+          refundReason: params.reason.slice(0, 500),
+          refundedAt: now,
+        },
+        include: paymentDetailInclude,
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: params.actorId,
+          action: params.action,
+          targetType: 'PAYMENT',
+          targetId: payment.id,
+          ipAddress: params.ipAddress ?? null,
+          metadata: {
+            paymentId: payment.id,
+            bookingId: payment.booking_id,
+            refundedMinor: params.refundedMinor,
+            currency: payment.currency,
+            providerRefundId: params.providerRefundId,
+            reason: params.reason,
+          },
+        },
+      });
+
+      return updatedPayment;
+    });
   }
 }

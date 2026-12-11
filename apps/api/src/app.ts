@@ -8,6 +8,11 @@ import pinoHttp from 'pino-http';
 import type { AppEnv } from './config/env';
 import type { PrismaClient } from './generated/prisma';
 import {
+  isRedisCacheBackend,
+  RedisCacheService,
+  type RedisCacheBackend,
+} from './infrastructure/cache';
+import {
   createAuthenticateMiddleware,
   createOptionalAuthenticateMiddleware,
 } from './middleware/authenticate';
@@ -23,6 +28,7 @@ import { BookingRepository } from './modules/bookings/booking.repository';
 import { createBookingsRouter } from './modules/bookings/booking.routes';
 import { BookingService } from './modules/bookings/booking.service';
 import type { RedisHoldTracker } from './modules/bookings/booking.types';
+import { EventCacheCoordinator } from './modules/events/event-cache';
 import { EventController } from './modules/events/event.controller';
 import { EventRepository } from './modules/events/event.repository';
 import { createEventsRouter } from './modules/events/event.routes';
@@ -62,7 +68,8 @@ export interface CreateAppOptions {
   logger?: Logger;
   readinessProbes?: ReadinessProbes;
   prisma?: PrismaClient;
-  redis?: RedisRateLimitClient & RedisHoldTracker;
+  redis?: RedisRateLimitClient & RedisHoldTracker & Partial<RedisCacheBackend>;
+  cacheService?: RedisCacheService;
   paymentProvider?: PaymentProviderAdapter;
   authRateLimitMax?: number;
 }
@@ -109,7 +116,16 @@ export function createApp(options: CreateAppOptions): Express {
   );
   app.use(cookieParser());
 
-  const healthRouter = createHealthRouter(readinessProbes);
+  const cacheService =
+    options.cacheService ??
+    new RedisCacheService(isRedisCacheBackend(redis) ? redis : undefined, logger);
+  const eventCache = new EventCacheCoordinator(cacheService, {
+    detailTtlSeconds: env.EVENT_CACHE_TTL_SECONDS,
+    listTtlSeconds: env.EVENT_LIST_CACHE_TTL_SECONDS,
+    popularTtlSeconds: env.POPULAR_EVENTS_CACHE_TTL_SECONDS,
+  });
+
+  const healthRouter = createHealthRouter(readinessProbes, cacheService);
   app.use('/', healthRouter);
   app.use('/api/v1', healthRouter);
 
@@ -144,7 +160,7 @@ export function createApp(options: CreateAppOptions): Express {
     app.use('/api/v1/users', createUsersRouter(usersController, authenticate));
 
     const venueRepo = new VenueRepository(prisma);
-    const venueService = new VenueService(venueRepo);
+    const venueService = new VenueService(venueRepo, eventCache);
     const venueController = new VenueController(venueService);
     app.use('/api/v1/venues', createVenuesRouter(venueController, authenticate));
 
@@ -157,7 +173,7 @@ export function createApp(options: CreateAppOptions): Express {
     );
 
     const eventRepo = new EventRepository(prisma);
-    const eventService = new EventService(eventRepo, inventoryService);
+    const eventService = new EventService(eventRepo, inventoryService, eventCache);
     const eventController = new EventController(eventService);
     app.use('/api/v1/events', createEventsRouter(eventController, authenticate));
 

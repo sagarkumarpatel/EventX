@@ -7,6 +7,7 @@ import {
   eventIdOrSlugParamSchema,
   eventIdParamSchema,
   listOrganizerEventsQuerySchema,
+  listPopularEventsQuerySchema,
   listPublicEventsQuerySchema,
   updateEventSchema,
 } from './event.schema';
@@ -19,7 +20,19 @@ export class EventController {
     try {
       const query = listPublicEventsQuerySchema.parse(req.query);
       const result = await this.eventService.listPublicEvents(query);
+      res.setHeader('X-Cache', result.cacheStatus);
       sendSuccess(res, result.events, 200, result.meta);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public listPopular = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const query = listPopularEventsQuerySchema.parse(req.query);
+      const result = await this.eventService.listPopularEvents(query);
+      res.setHeader('X-Cache', result.cacheStatus);
+      sendSuccess(res, result.events, 200);
     } catch (error) {
       next(error);
     }
@@ -28,8 +41,9 @@ export class EventController {
   public getPublic = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { idOrSlug } = eventIdOrSlugParamSchema.parse(req.params);
-      const event = await this.eventService.getPublicEvent(idOrSlug);
-      sendSuccess(res, event, 200);
+      const result = await this.eventService.getPublicEvent(idOrSlug);
+      res.setHeader('X-Cache', result.cacheStatus);
+      sendSuccess(res, result.event, 200);
     } catch (error) {
       next(error);
     }

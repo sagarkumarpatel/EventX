@@ -56,6 +56,15 @@ export class VenueRepository {
     });
   }
 
+  public async findEventKeysForVenue(
+    venueId: string,
+  ): Promise<Array<{ id: string; slug: string }>> {
+    return this.prisma.event.findMany({
+      where: { venueId },
+      select: { id: true, slug: true },
+    });
+  }
+
   public async listVenues(params: {
     city?: string;
     ownerId?: string;

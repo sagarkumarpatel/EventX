@@ -11,6 +11,7 @@ export function createEventsRouter(
   const organizerOrAdmin = requireRole(UserRole.ORGANIZER, UserRole.ADMIN);
 
   router.get('/', controller.listPublic);
+  router.get('/popular', controller.listPopular);
   router.get('/mine', authenticate, organizerOrAdmin, controller.listMine);
   router.get('/manage/:id', authenticate, organizerOrAdmin, controller.getManaged);
   router.get('/:idOrSlug', controller.getPublic);

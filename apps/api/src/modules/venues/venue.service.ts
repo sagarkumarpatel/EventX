@@ -13,11 +13,15 @@ import type {
   ListVenuesQuery,
   UpdateVenueInput,
 } from './venue.schema';
+import type { EventCacheCoordinator } from '../events/event-cache';
 import type { VenueRepository } from './venue.repository';
 import { toVenueDto, toVenueSeatDto, toVenueWithSeatsDto } from './venue.types';
 
 export class VenueService {
-  constructor(private readonly venueRepo: VenueRepository) {}
+  constructor(
+    private readonly venueRepo: VenueRepository,
+    private readonly eventCache?: EventCacheCoordinator,
+  ) {}
 
   private assertCanManageVenue(ownerId: string, actor: AuthenticatedUser): void {
     if (actor.role === UserRole.ADMIN || ownerId === actor.id) {
@@ -81,6 +85,10 @@ export class VenueService {
     }
 
     const updated = await this.venueRepo.updateVenue(venueId, input);
+    if (this.eventCache) {
+      const affectedEvents = await this.venueRepo.findEventKeysForVenue(venueId);
+      await this.eventCache.invalidateVenueEvents(affectedEvents);
+    }
     return toVenueDto(updated);
   }
 

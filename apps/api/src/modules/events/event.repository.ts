@@ -235,4 +235,47 @@ export class EventRepository {
 
     return { items, totalItems };
   }
+
+  public async listPopularPublished(
+    limit: number,
+  ): Promise<Array<{ event: EventRecord; bookingCount: number }>> {
+    const safeLimit = Math.max(1, Math.min(limit, 20));
+    const ranked = await this.prisma.$queryRaw<Array<{ id: string; booking_count: number }>>`
+      SELECT
+        e.id,
+        COUNT(b.id)::int AS booking_count
+      FROM events e
+      LEFT JOIN bookings b
+        ON b.event_id = e.id
+        AND b.status IN ('CONFIRMED'::"BookingStatus", 'PENDING_PAYMENT'::"BookingStatus")
+      WHERE e.status = 'PUBLISHED'::"EventStatus"
+        AND e.ends_at > NOW()
+      GROUP BY e.id
+      ORDER BY booking_count DESC, e.starts_at ASC
+      LIMIT ${safeLimit}
+    `;
+
+    if (ranked.length === 0) {
+      return [];
+    }
+
+    const events = await this.prisma.event.findMany({
+      where: {
+        id: { in: ranked.map((r) => r.id) },
+      },
+      include: {
+        venue: { select: venueSummarySelect },
+      },
+    });
+
+    const byId = new Map(events.map((evt) => [evt.id, evt]));
+    const results: Array<{ event: EventRecord; bookingCount: number }> = [];
+    for (const row of ranked) {
+      const evt = byId.get(row.id);
+      if (evt) {
+        results.push({ event: evt, bookingCount: row.booking_count });
+      }
+    }
+    return results;
+  }
 }

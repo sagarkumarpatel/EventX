@@ -1,15 +1,20 @@
 import { Router } from 'express';
+import type { RedisCacheService } from '../../infrastructure/cache';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
 import type { ReadinessProbes } from './health.types';
 
-export function createHealthRouter(probes?: ReadinessProbes): Router {
+export function createHealthRouter(
+  probes?: ReadinessProbes,
+  cacheService?: RedisCacheService,
+): Router {
   const router = Router();
   const service = new HealthService(probes);
-  const controller = new HealthController(service);
+  const controller = new HealthController(service, cacheService);
 
   router.get('/health', controller.liveness);
   router.get('/ready', controller.readiness);
+  router.get('/health/cache', controller.cacheStats);
 
   return router;
 }

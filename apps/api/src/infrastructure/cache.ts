@@ -10,6 +10,20 @@ export interface RedisCacheBackend {
   incr(key: string): Promise<number>;
 }
 
+export function isRedisCacheBackend(candidate: unknown): candidate is RedisCacheBackend {
+  if (!candidate || typeof candidate !== 'object') {
+    return false;
+  }
+  const c = candidate as Partial<RedisCacheBackend>;
+  return (
+    typeof c.status === 'string' &&
+    typeof c.get === 'function' &&
+    typeof c.set === 'function' &&
+    typeof c.del === 'function' &&
+    typeof c.incr === 'function'
+  );
+}
+
 export interface CacheGetResult<T> {
   value: T | null;
   cacheStatus: CacheLookupStatus;

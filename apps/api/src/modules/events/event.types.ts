@@ -1,5 +1,10 @@
 import crypto from 'node:crypto';
-import { EventStatus, type EventDto, type EventVenueSummaryDto } from '@eventx/shared-types';
+import {
+  EventStatus,
+  type EventDto,
+  type EventVenueSummaryDto,
+  type PopularEventDto,
+} from '@eventx/shared-types';
 import type { EventStatus as PrismaEventStatus } from '../../generated/prisma';
 
 export interface EventVenueSummaryRecord {
@@ -53,6 +58,13 @@ export function toEventDto(event: EventRecord): EventDto {
     createdAt: event.createdAt.toISOString(),
     updatedAt: event.updatedAt.toISOString(),
     ...(event.venue ? { venue: toEventVenueSummaryDto(event.venue) } : {}),
+  };
+}
+
+export function toPopularEventDto(event: EventRecord, bookingCount: number): PopularEventDto {
+  return {
+    ...toEventDto(event),
+    bookingCount,
   };
 }
 

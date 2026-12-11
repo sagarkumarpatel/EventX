@@ -1,22 +1,31 @@
-import { UserRole, type EventDto, type PaginationMeta } from '@eventx/shared-types';
+import {
+  UserRole,
+  type CacheLookupStatus,
+  type EventDto,
+  type PaginationMeta,
+  type PopularEventDto,
+} from '@eventx/shared-types';
 import { EventStatus as PrismaEventStatus } from '../../generated/prisma';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../shared/errors';
 import type { AuthenticatedUser } from '../../types/express';
 import type { PublishPricingOptions } from '../inventory/inventory.schema';
 import type { InventoryService } from '../inventory/inventory.service';
+import type { EventCacheCoordinator } from './event-cache';
 import type { EventRepository } from './event.repository';
 import type {
   CreateEventInput,
   ListOrganizerEventsQuery,
+  ListPopularEventsQuery,
   ListPublicEventsQuery,
   UpdateEventInput,
 } from './event.schema';
-import { generateEventSlug, toEventDto } from './event.types';
+import { generateEventSlug, toEventDto, toPopularEventDto } from './event.types';
 
 export class EventService {
   constructor(
     private readonly eventRepo: EventRepository,
     private readonly inventoryService?: InventoryService,
+    private readonly eventCache?: EventCacheCoordinator,
   ) {}
 
   private assertCanManageEvent(organizerId: string, actor: AuthenticatedUser): void {
@@ -96,6 +105,7 @@ export class EventService {
       ...(input.endsAt !== undefined ? { endsAt: effectiveEndsAt } : {}),
     });
 
+    await this.eventCache?.invalidateEvent(updated.id, updated.slug);
     return toEventDto(updated);
   }
 
@@ -139,6 +149,7 @@ export class EventService {
       throw new NotFoundError('Event not found');
     }
 
+    await this.eventCache?.invalidateEvent(published.id, published.slug);
     return toEventDto(published);
   }
 
@@ -155,12 +166,43 @@ export class EventService {
     }
 
     const cancelled = await this.eventRepo.updateStatus(eventId, PrismaEventStatus.CANCELLED);
+    await this.eventCache?.invalidateEvent(cancelled.id, cancelled.slug);
     return toEventDto(cancelled);
   }
 
-  public async listPublicEvents(
-    query: ListPublicEventsQuery,
-  ): Promise<{ events: EventDto[]; meta: PaginationMeta }> {
+  public async listPublicEvents(query: ListPublicEventsQuery): Promise<{
+    events: EventDto[];
+    meta: PaginationMeta;
+    cacheStatus: CacheLookupStatus;
+  }> {
+    if (this.eventCache) {
+      const cached = await this.eventCache.getPublicEventsList({
+        q: query.q ?? null,
+        category: query.category ?? null,
+        city: query.city ?? null,
+        dateFrom: query.dateFrom ?? null,
+        dateTo: query.dateTo ?? null,
+        page: query.page,
+        limit: query.limit,
+      });
+      if (cached.value) {
+        return { ...cached.value, cacheStatus: cached.cacheStatus };
+      }
+
+      const { items, totalItems } = await this.eventRepo.listPublicPublished(query);
+      const payload = {
+        events: items.map(toEventDto),
+        meta: {
+          page: query.page,
+          limit: query.limit,
+          totalItems,
+          totalPages: Math.max(1, Math.ceil(totalItems / query.limit)),
+        },
+      };
+      await this.eventCache.setPublicEventsList(cached.key, payload);
+      return { ...payload, cacheStatus: cached.cacheStatus };
+    }
+
     const { items, totalItems } = await this.eventRepo.listPublicPublished(query);
     return {
       events: items.map(toEventDto),
@@ -170,15 +212,57 @@ export class EventService {
         totalItems,
         totalPages: Math.max(1, Math.ceil(totalItems / query.limit)),
       },
+      cacheStatus: 'BYPASS',
     };
   }
 
-  public async getPublicEvent(idOrSlug: string): Promise<EventDto> {
+  public async getPublicEvent(
+    idOrSlug: string,
+  ): Promise<{ event: EventDto; cacheStatus: CacheLookupStatus }> {
+    if (this.eventCache) {
+      const cached = await this.eventCache.getPublicEvent(idOrSlug);
+      if (cached.value) {
+        return { event: cached.value, cacheStatus: cached.cacheStatus };
+      }
+
+      const event = await this.eventRepo.findPublishedByIdOrSlug(idOrSlug);
+      if (!event) {
+        throw new NotFoundError('Event not found');
+      }
+
+      const dto = toEventDto(event);
+      await this.eventCache.setPublicEvent(dto);
+      return { event: dto, cacheStatus: cached.cacheStatus };
+    }
+
     const event = await this.eventRepo.findPublishedByIdOrSlug(idOrSlug);
     if (!event) {
       throw new NotFoundError('Event not found');
     }
-    return toEventDto(event);
+    return { event: toEventDto(event), cacheStatus: 'BYPASS' };
+  }
+
+  public async listPopularEvents(query: ListPopularEventsQuery): Promise<{
+    events: PopularEventDto[];
+    cacheStatus: CacheLookupStatus;
+  }> {
+    if (this.eventCache) {
+      const cached = await this.eventCache.getPopularEvents(query.limit);
+      if (cached.value) {
+        return { events: cached.value, cacheStatus: cached.cacheStatus };
+      }
+
+      const rows = await this.eventRepo.listPopularPublished(query.limit);
+      const dtos = rows.map((row) => toPopularEventDto(row.event, row.bookingCount));
+      await this.eventCache.setPopularEvents(cached.key, dtos);
+      return { events: dtos, cacheStatus: cached.cacheStatus };
+    }
+
+    const rows = await this.eventRepo.listPopularPublished(query.limit);
+    return {
+      events: rows.map((row) => toPopularEventDto(row.event, row.bookingCount)),
+      cacheStatus: 'BYPASS',
+    };
   }
 
   public async listOrganizerEvents(

@@ -54,3 +54,11 @@ export interface ListEventsQueryDto {
   page?: number;
   limit?: number;
 }
+
+export interface PopularEventDto extends EventDto {
+  bookingCount: number;
+}
+
+export interface ListPopularEventsQueryDto {
+  limit?: number;
+}

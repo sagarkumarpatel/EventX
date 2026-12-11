@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 8 — Caching and Performance Optimization (In Progress)
-**Current Subtask**: Task 8.1 — Cache Infrastructure, Telemetry, Config & Shared Types (Completed)
+**Current Subtask**: Task 8.2 — Event Detail, List & Popular Caching with Invalidation (Completed)
 
 ---
 
@@ -259,6 +259,13 @@
   - Added `CacheLookupStatus` (`HIT | MISS | BYPASS`) and `CacheStatsDto` to `packages/shared-types/src/api.ts` and rebuilt `@eventx/shared-types`.
   - Implemented `RedisCacheService` (`getJson`, `setJson`, `del`, `getNamespaceVersion`, `bumpNamespaceVersion`, `getStats`, `resetStats`) with fail-open degradation when Redis is absent/disconnected and structured hit/miss telemetry in `apps/api/src/infrastructure/cache.ts`, plus unit tests in `apps/api/src/infrastructure/cache.test.ts` (`83/83` passing across `24` test files).
 
+- **[Phase 8 — Task 8.2]**
+  - Added `PopularEventDto` and `ListPopularEventsQueryDto` to `packages/shared-types/src/event.ts` and rebuilt `@eventx/shared-types`.
+  - Implemented `EventRepository.listPopularPublished` ranking upcoming published events by `CONFIRMED`/`PENDING_PAYMENT` booking count.
+  - Created `EventCacheCoordinator` (`apps/api/src/modules/events/event-cache.ts`) and wired look-aside Redis caching into `EventService` (`GET /api/v1/events`, `GET /api/v1/events/popular`, `GET /api/v1/events/:idOrSlug`) with `X-Cache: HIT | MISS | BYPASS` headers and `GET /api/v1/health/cache` telemetry.
+  - Wired immediate cache invalidation across `EventService` (`updateEvent`, `publishEvent`, `cancelEvent`) and `VenueService.updateVenue` (`findEventKeysForVenue`).
+  - Added live Redis + PostgreSQL integration tests in `apps/api/src/modules/events/event-cache.test.ts` (`pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` `85/85` passing across `25` test files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -293,7 +300,6 @@
 
 ## Pending Tasks (Phase 8)
 
-- **[Phase 8 — Task 8.2]** Implement Redis look-aside caching and O(1) namespace invalidation for event detail, event listing, and `GET /api/v1/events/popular` with `X-Cache` headers and live Redis tests.
 - **[Phase 8 — Task 8.3]** Audit and add PostgreSQL performance indexes via Prisma migration, verify query plans with `EXPLAIN ANALYZE`, and validate authoritative booking invariants against cached reads.
 - **[Phase 8 — Task 8.4]** Add frontend `fetchPopularEvents` API helper/tests and Popular Events section on `/events`.
 - **[Phase 8 — Task 8.5]** Measure before/after cache and query latency benchmarks (`docs/performance/phase-8-benchmarks.md`), update API docs, and close Phase 8.
@@ -317,4 +323,4 @@
 
 ## Next Recommended Task
 
-- **Phase 8 — Task 8.2**: Implement Redis look-aside caching and deterministic invalidation (`EventService` + `VenueService`) for public event details (`GET /api/v1/events/:idOrSlug`), public event listings (`GET /api/v1/events`), and `GET /api/v1/events/popular` with `X-Cache` headers and live Redis integration tests.
+- **Phase 8 — Task 8.3**: Audit Prisma schema indexes (`schema.prisma`), add targeted PostgreSQL performance indexes via Prisma migration (`pg_trgm` / composite indexes for search, date range, and popular-booking aggregations), inspect `EXPLAIN ANALYZE` query plans, and add integration tests verifying cached reads never override authoritative PostgreSQL booking/inventory constraints.

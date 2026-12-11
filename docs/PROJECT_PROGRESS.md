@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-11
-**Current Phase**: Phase 11 — Testing and Reliability (In Progress)
-**Current Subtask**: Task 11.4 — k6 Load & High-Concurrency Benchmarks (Completed)
+**Current Phase**: Phase 11 — Testing and Reliability (Completed)
+**Current Subtask**: Task 11.5 — Reliability & Benchmark Report and Phase 11 Closure (Completed)
 
 ---
 
@@ -21,7 +21,7 @@
 | **8** | Caching and Performance Optimization | Completed |
 | **9** | Scalability and Distributed Systems | Completed |
 | **10** | Admin Dashboard and Analytics | Completed |
-| **11** | Testing and Reliability | In Progress |
+| **11** | Testing and Reliability | Completed |
 | **12** | Deployment and Production Readiness | Pending |
 
 ---
@@ -348,6 +348,10 @@
   - Implemented `tests/load/` scripts (`browse-events.js`, `seat-contention.js`, `mixed-checkout-scale.js`, `run-load-suite.ts`, `README.md`) executed via `grafana/k6:latest` against live Nginx + `api-1` + `api-2`.
   - Measured (`runTag=0b5b9824`): `browse-events` `660.64 req/s` (`avg 62.45ms`, `p95 158.83ms`, `p99 216.97ms`, `99.63%` cache hit, `0%` errors); `seat-contention` `1,000` concurrent race requests at `379.38 req/s` (`1` `201 Created`, `999` `409 Conflict`, `0` duplicates, `p99 407.53ms`); `mixed-checkout-scale` `60/60` confirmed checkouts (`avg 113.98ms`, `p95 264.51ms`, `p99 306.70ms`, `0%` errors, `1,757.89ms` outbox relay avg, `33.96ms` notification consumer avg).
 
+- **[Phase 11 — Task 11.5]**
+  - Published `docs/testing/PHASE_11_RELIABILITY_REPORT.md` summarizing the full 10-scenario verification matrix, measured `k6` throughput/latency/cache/DB/queue metrics, and explicit known limitations.
+  - Ran final verification across `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm test` (`118` tests across `39` files), and Playwright E2E (`pnpm test:e2e`), closing Phase 11.
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -394,7 +398,7 @@
 
 ## Pending Tasks (Phase 11)
 
-- Task 11.5: Write Phase 11 reliability & benchmark report and close Phase 11.
+- None — Phase 11 deliverables and verification gates are complete.
 
 ---
 
@@ -415,4 +419,4 @@
 
 ## Next Recommended Task
 
-- **Phase 11 — Task 11.5 (Phase 11 Reliability & Benchmark Report + Phase Closure)**: Publish `docs/testing/PHASE_11_RELIABILITY_REPORT.md` summarizing all 10 verified test/failure scenarios, exact k6 metrics, and known limitations; run full verification across all packages; and close Phase 11.
+- **Phase 12 — Deployment and Production Readiness**: Finalize production Docker images, environment separation, CI/CD workflow, production Nginx configuration, Prometheus/Grafana observability dashboards, backup/recovery runbook, security review, and root README/architecture verification.

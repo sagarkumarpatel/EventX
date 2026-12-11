@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-11
-**Current Phase**: Phase 10 — Admin Dashboard and Analytics (Completed)
-**Current Subtask**: Task 10.5 — Analytics Architecture Docs, Full Verification & Phase 10 Closure (Completed)
+**Current Phase**: Phase 11 — Testing and Reliability (In Progress)
+**Current Subtask**: Task 11.1 — Cross-Module Failure-Injection & Reliability Suite (Completed)
 
 ---
 
@@ -21,7 +21,7 @@
 | **8** | Caching and Performance Optimization | Completed |
 | **9** | Scalability and Distributed Systems | Completed |
 | **10** | Admin Dashboard and Analytics | Completed |
-| **11** | Testing and Reliability | Pending |
+| **11** | Testing and Reliability | In Progress |
 | **12** | Deployment and Production Readiness | Pending |
 
 ---
@@ -331,6 +331,10 @@
   - Created `docs/architecture/analytics.md` and linked it in `docs/architecture/README.md` documenting OLTP isolation, SQL aggregation design, analytics DB indexes, short-TTL `AnalyticsCacheCoordinator`, RBAC, session revocation, and `AuditLog` tracking.
   - Ran full monorepo verification (`pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`, Docker Compose health, Prisma migration status, and `pnpm test`) and closed Phase 10.
 
+- **[Phase 11 — Task 11.1]**
+  - Added cross-module failure-injection & reliability integration suite in `apps/api/src/reliability.test.ts` and documented the test matrix in `tests/integration/README.md`.
+  - Verified Redis outage graceful degradation (rate limiter fail-open, `X-Cache: BYPASS`, atomic PostgreSQL holds), RabbitMQ outage outbox durability + worker recovery, payment gateway timeout isolation (`503` circuit trip without seat lock corruption), reservation expiry racing during payment (auto-refund when re-held), and PostgreSQL connection failure (`503` degraded `/ready` + production stack/host redaction).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -375,6 +379,13 @@
 
 - None — Phase 10 deliverables and verification gates are complete.
 
+## Pending Tasks (Phase 11)
+
+- Task 11.2: Add React Testing Library component tests in `apps/web`.
+- Task 11.3: Configure Playwright and add end-to-end browser tests (`tests/e2e/`).
+- Task 11.4: Implement and execute `k6` load & concurrency benchmarks (`tests/load/`).
+- Task 11.5: Write Phase 11 reliability & benchmark report and close Phase 11.
+
 ---
 
 ## Technical Decisions Logged So Far
@@ -394,4 +405,4 @@
 
 ## Next Recommended Task
 
-- **Phase 11 — Testing and Reliability**: Expand unit, API, component, concurrency, failure-injection (Redis/RabbitMQ/gateway timeout, duplicate webhook, expiry during payment), and k6 load tests with documented metrics (`RPS`, `p95`/`p99` latency, error rate) and known limitations.
+- **Phase 11 — Task 11.2 (Frontend React Component Tests)**: Add `@testing-library/react`, `@testing-library/jest-dom`, `jsdom`, and `@vitejs/plugin-react` to `apps/web` and write interactive DOM tests for `Navbar`, `EventCard`, `SeatAvailabilityGrid`, and `AnalyticsOverviewSection`.

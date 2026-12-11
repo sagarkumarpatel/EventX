@@ -11,6 +11,7 @@ export interface ReadinessProbes {
 export interface LivenessStatus {
   status: 'ok';
   service: string;
+  instanceId: string;
   timestamp: string;
   uptimeSeconds: number;
 }

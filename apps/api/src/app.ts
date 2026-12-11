@@ -72,10 +72,13 @@ export interface CreateAppOptions {
   cacheService?: RedisCacheService;
   paymentProvider?: PaymentProviderAdapter;
   authRateLimitMax?: number;
+  apiRateLimitMax?: number;
 }
 
 const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const DEFAULT_AUTH_RATE_LIMIT_MAX = 30;
+const API_WRITE_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const DEFAULT_API_WRITE_RATE_LIMIT_MAX = 60;
 
 export function createApp(options: CreateAppOptions): Express {
   const { env, readinessProbes, prisma, redis } = options;
@@ -85,7 +88,14 @@ export function createApp(options: CreateAppOptions): Express {
   const app = express();
 
   app.disable('x-powered-by');
+  if (env.TRUST_PROXY > 0) {
+    app.set('trust proxy', env.TRUST_PROXY);
+  }
   app.use(requestIdMiddleware);
+  app.use((_req, res, next) => {
+    res.setHeader('X-Instance-Id', env.INSTANCE_ID);
+    next();
+  });
   app.use(
     pinoHttp({
       logger,
@@ -125,7 +135,7 @@ export function createApp(options: CreateAppOptions): Express {
     popularTtlSeconds: env.POPULAR_EVENTS_CACHE_TTL_SECONDS,
   });
 
-  const healthRouter = createHealthRouter(readinessProbes, cacheService);
+  const healthRouter = createHealthRouter(readinessProbes, cacheService, env.INSTANCE_ID);
   app.use('/', healthRouter);
   app.use('/api/v1', healthRouter);
 
@@ -138,6 +148,13 @@ export function createApp(options: CreateAppOptions): Express {
       redis,
       logger,
       prefix: 'rl:auth:',
+    });
+    const apiWriteRateLimiter = createRateLimiter({
+      windowMs: API_WRITE_RATE_LIMIT_WINDOW_MS,
+      max: options.apiRateLimitMax ?? DEFAULT_API_WRITE_RATE_LIMIT_MAX,
+      redis,
+      logger,
+      prefix: 'rl:write:',
     });
 
     const authRepo = new AuthRepository(prisma);
@@ -185,7 +202,11 @@ export function createApp(options: CreateAppOptions): Express {
       logger,
     );
     const bookingController = new BookingController(bookingService);
-    app.use('/api/v1/bookings', createBookingsRouter(bookingController, authenticate));
+    app.use(
+      '/api/v1/bookings',
+      apiWriteRateLimiter,
+      createBookingsRouter(bookingController, authenticate),
+    );
 
     const paymentProvider =
       options.paymentProvider ??
@@ -198,7 +219,11 @@ export function createApp(options: CreateAppOptions): Express {
       allowSandboxSimulation: !isProduction && paymentProvider.providerName === 'sandbox',
     });
     const paymentController = new PaymentController(paymentService);
-    app.use('/api/v1/payments', createPaymentsRouter(paymentController, authenticate));
+    app.use(
+      '/api/v1/payments',
+      apiWriteRateLimiter,
+      createPaymentsRouter(paymentController, authenticate),
+    );
     app.use('/api/v1/webhooks', createPaymentWebhookRouter(paymentController));
 
     const notificationRepo = new NotificationRepository(prisma);

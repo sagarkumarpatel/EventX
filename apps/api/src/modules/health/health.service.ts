@@ -26,12 +26,16 @@ async function runProbeWithTimeout(probe: DependencyProbe): Promise<DependencySt
 }
 
 export class HealthService {
-  constructor(private readonly probes: ReadinessProbes = defaultReadinessProbes) {}
+  constructor(
+    private readonly probes: ReadinessProbes = defaultReadinessProbes,
+    private readonly instanceId = 'api-local',
+  ) {}
 
   public getLiveness(): LivenessStatus {
     return {
       status: 'ok',
       service: 'eventx-api',
+      instanceId: this.instanceId,
       timestamp: new Date().toISOString(),
       uptimeSeconds: Math.round(process.uptime()),
     };

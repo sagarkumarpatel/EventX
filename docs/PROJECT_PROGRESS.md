@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-11
-**Current Phase**: Phase 8 — Caching and Performance Optimization (Completed)
-**Current Subtask**: Task 8.5 — Benchmarks, Docs & Phase 8 Closure (Completed)
+**Current Phase**: Phase 9 — Scalability and Distributed Systems (In Progress)
+**Current Subtask**: Task 9.1 — Proxy-Aware Express, Instance ID, DB Pooling & Cross-Instance Rate Limiting (Completed)
 
 ---
 
@@ -19,7 +19,7 @@
 | **6** | Payment Integration | Completed |
 | **7** | Asynchronous Messaging and Notifications | Completed |
 | **8** | Caching and Performance Optimization | Completed |
-| **9** | Scalability and Distributed Systems | Pending |
+| **9** | Scalability and Distributed Systems | In Progress |
 | **10** | Admin Dashboard and Analytics | Pending |
 | **11** | Testing and Reliability | Pending |
 | **12** | Deployment and Production Readiness | Pending |
@@ -281,6 +281,12 @@
   - Updated `docs/api/venues-events.md` with `GET /api/v1/events/popular`, `X-Cache` response headers, invalidation rules, and `GET /api/v1/health/cache`.
   - Verified live Docker containers (`eventx-postgres`, `eventx-redis`, `eventx-rabbitmq` healthy), Prisma schema (`8` migrations up to date on PostgreSQL `5433`), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, full monorepo `pnpm build` (`shared-types`, `api`, `web` `12/12` routes), and `pnpm test` (`85/85` passing across `25` test files).
 
+- **[Phase 9 — Task 9.1]**
+  - Added Phase 9 scaling & resilience environment config (`INSTANCE_ID`, `TRUST_PROXY`, `DB_CONNECTION_LIMIT`, `DB_POOL_TIMEOUT_SECONDS`, `EXTERNAL_CALL_TIMEOUT_MS`, `CIRCUIT_BREAKER_FAILURE_THRESHOLD`, `CIRCUIT_BREAKER_RESET_MS`) in `apps/api/src/config/env.ts`, `.env.example`, and test fixtures.
+  - Added `buildPooledDatabaseUrl` in `apps/api/src/infrastructure/prisma.ts` to enforce explicit `connection_limit` and `pool_timeout` bounds per API replica (`apps/api/src/server.ts`), plus unit tests in `apps/api/src/infrastructure/prisma.test.ts`.
+  - Configured Express `trust proxy` hops (`TRUST_PROXY`), `X-Instance-Id` response headers, `instanceId` on `/health`, and shared Redis-backed `rl:write:` rate limiting across `/api/v1/bookings` and `/api/v1/payments` (keeping `/api/v1/webhooks` exempt).
+  - Verified multi-instance Redis rate limiting across independent Express instances (`api-instance-a`, `api-instance-b`) using `X-Forwarded-For` client IPs (`apps/api/src/middleware/rate-limit.test.ts`, `88/88` tests passing across `26` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -317,6 +323,13 @@
 
 - None — Phase 8 deliverables and verification gates are complete.
 
+## Pending Tasks (Phase 9)
+
+- **[Phase 9 — Task 9.2]** Implement timeout, exponential backoff + jitter retries, `CircuitBreaker` (`resilience.ts`), `ResilientPaymentProvider` wrapper, `/health/resilience` telemetry, and outage/recovery tests.
+- **[Phase 9 — Task 9.3]** Create multi-stage API Dockerfile, Nginx round-robin load-balancer config (`nginx.conf`), and `docker-compose.scale.yml` (`api-1`, `api-2`, `nginx`), verifying live multi-container routing.
+- **[Phase 9 — Task 9.4]** Harden graceful shutdown/drainage and add multi-instance concurrency & `SKIP LOCKED` worker coordination tests.
+- **[Phase 9 — Task 9.5]** Document horizontal scaling architecture, DB pooling, read-replica consistency trade-offs, and deployment diagrams (`docs/architecture/scalability.md`, `docs/diagrams/scaling-flow.md`, ADRs) and close Phase 9.
+
 ---
 
 ## Technical Decisions Logged So Far
@@ -336,4 +349,4 @@
 
 ## Next Recommended Task
 
-- **Phase 9 — Scalability and Distributed Systems**: Configure Nginx multi-instance load balancing, Redis-backed cross-instance rate limiting, HTTP/external dependency timeouts, retries with exponential backoff/jitter, circuit breaker protection, graceful shutdown verification, and horizontal scaling documentation.
+- **Phase 9 — Task 9.2**: Implement reusable timeout, exponential backoff + full jitter, and `CircuitBreaker` (`apps/api/src/shared/resilience.ts`), wrap `PaymentProviderAdapter` with `ResilientPaymentProvider`, expose `/health/resilience` telemetry, and test gateway timeouts/circuit breaking.

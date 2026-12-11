@@ -32,6 +32,13 @@ describe('parseEnv', () => {
     expect(parsed.EVENT_CACHE_TTL_SECONDS).toBe(120);
     expect(parsed.EVENT_LIST_CACHE_TTL_SECONDS).toBe(60);
     expect(parsed.POPULAR_EVENTS_CACHE_TTL_SECONDS).toBe(180);
+    expect(parsed.INSTANCE_ID.length).toBeGreaterThan(0);
+    expect(parsed.TRUST_PROXY).toBe(1);
+    expect(parsed.DB_CONNECTION_LIMIT).toBe(15);
+    expect(parsed.DB_POOL_TIMEOUT_SECONDS).toBe(10);
+    expect(parsed.EXTERNAL_CALL_TIMEOUT_MS).toBe(5_000);
+    expect(parsed.CIRCUIT_BREAKER_FAILURE_THRESHOLD).toBe(5);
+    expect(parsed.CIRCUIT_BREAKER_RESET_MS).toBe(30_000);
   });
 
   it('throws descriptive error when required variables or secrets are invalid', () => {

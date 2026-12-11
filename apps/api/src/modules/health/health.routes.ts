@@ -7,9 +7,10 @@ import type { ReadinessProbes } from './health.types';
 export function createHealthRouter(
   probes?: ReadinessProbes,
   cacheService?: RedisCacheService,
+  instanceId = 'api-local',
 ): Router {
   const router = Router();
-  const service = new HealthService(probes);
+  const service = new HealthService(probes, instanceId);
   const controller = new HealthController(service, cacheService);
 
   router.get('/health', controller.liveness);

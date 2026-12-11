@@ -19,7 +19,10 @@ const SHUTDOWN_TIMEOUT_MS = 10_000;
 function bootstrap(): void {
   const env = getEnv();
   const logger = createLogger(env.LOG_LEVEL);
-  const prisma = createPrismaClient(env.DATABASE_URL);
+  const prisma = createPrismaClient(env.DATABASE_URL, {
+    connectionLimit: env.DB_CONNECTION_LIMIT,
+    poolTimeoutSeconds: env.DB_POOL_TIMEOUT_SECONDS,
+  });
   const redis = createRedisClient(env.REDIS_URL, logger);
 
   const readinessProbes = createInfrastructureReadinessProbes({

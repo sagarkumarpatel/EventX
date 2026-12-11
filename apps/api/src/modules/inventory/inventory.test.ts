@@ -55,6 +55,13 @@ describe('Seat Inventory Management integration (PostgreSQL)', () => {
     EVENT_CACHE_TTL_SECONDS: 120,
     EVENT_LIST_CACHE_TTL_SECONDS: 60,
     POPULAR_EVENTS_CACHE_TTL_SECONDS: 180,
+    INSTANCE_ID: 'api-test',
+    TRUST_PROXY: 1,
+    DB_CONNECTION_LIMIT: 15,
+    DB_POOL_TIMEOUT_SECONDS: 10,
+    EXTERNAL_CALL_TIMEOUT_MS: 5_000,
+    CIRCUIT_BREAKER_FAILURE_THRESHOLD: 5,
+    CIRCUIT_BREAKER_RESET_MS: 30_000,
   };
 
   async function createAccountWithRole(role: PrismaUserRole) {

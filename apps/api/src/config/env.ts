@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
@@ -46,6 +47,13 @@ const envSchema = z.object({
   EVENT_CACHE_TTL_SECONDS: z.coerce.number().int().min(5).max(3600).default(120),
   EVENT_LIST_CACHE_TTL_SECONDS: z.coerce.number().int().min(5).max(1800).default(60),
   POPULAR_EVENTS_CACHE_TTL_SECONDS: z.coerce.number().int().min(5).max(3600).default(180),
+  INSTANCE_ID: z.string().trim().min(1).default(os.hostname()),
+  TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(1),
+  DB_CONNECTION_LIMIT: z.coerce.number().int().min(1).max(100).default(15),
+  DB_POOL_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(60).default(10),
+  EXTERNAL_CALL_TIMEOUT_MS: z.coerce.number().int().min(200).max(60_000).default(5_000),
+  CIRCUIT_BREAKER_FAILURE_THRESHOLD: z.coerce.number().int().min(1).max(50).default(5),
+  CIRCUIT_BREAKER_RESET_MS: z.coerce.number().int().min(500).max(300_000).default(30_000),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

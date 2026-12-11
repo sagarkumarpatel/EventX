@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-11
-**Current Phase**: Phase 6 — Payment Integration (In Progress)
-**Current Subtask**: Task 6.4 — Frontend Checkout Payment UI, Sandbox Simulator & Payment History (Completed)
+**Current Phase**: Phase 6 — Payment Integration (Completed)
+**Current Subtask**: Task 6.5 — Payment Docs, Sequence Diagrams & Phase 6 Sign-Off (Completed)
 
 ---
 
@@ -16,7 +16,7 @@
 | **3** | Event and Venue Management | Completed |
 | **4** | Seat Inventory Management | Completed |
 | **5** | Booking and Reservation Engine | Completed |
-| **6** | Payment Integration | In Progress |
+| **6** | Payment Integration | Completed |
 | **7** | Asynchronous Messaging and Notifications | Pending |
 | **8** | Caching and Performance Optimization | Pending |
 | **9** | Scalability and Distributed Systems | Pending |
@@ -220,6 +220,11 @@
   - Created `/payments` (`apps/web/src/app/payments/page.tsx`) payment history page with status filter & pagination, plus **Payments** link in `apps/web/src/components/navbar.tsx`.
   - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm --filter @eventx/web build` (`11/11` routes built), and `pnpm test` (`73/73` passing across `20` files).
 
+- **[Phase 6 — Task 6.5]**
+  - Documented Payments, Webhooks, Idempotency & Late-Recovery rules in `docs/api/payments.md` and updated `docs/api/README.md`.
+  - Created Payment Settlement + Late-Payment Recovery/Auto-Refund Mermaid sequence diagrams in `docs/diagrams/payment-flow.md`.
+  - Verified live Docker containers (`eventx-postgres`, `eventx-redis`, `eventx-rabbitmq` healthy), Prisma schema (`6` migrations up to date on PostgreSQL `5433`), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, full monorepo `pnpm build` (`shared-types`, `api`, `web` `11/11` routes), and `pnpm test` (`73/73` passing across `20` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -246,7 +251,7 @@
 
 ## Pending Tasks (Phase 6)
 
-- **[Phase 6 — Task 6.5]** Add `docs/api/payments.md`, `docs/diagrams/payment-flow.md`, live build/smoke verification, and close Phase 6.
+- None — Phase 6 deliverables and verification gates are complete.
 
 ---
 
@@ -267,4 +272,4 @@
 
 ## Next Recommended Task
 
-- **Phase 6 — Task 6.5**: Document Payments, Webhooks & Late-Recovery policy in `docs/api/payments.md`, add Payment + Late-Recovery Mermaid sequence diagrams in `docs/diagrams/payment-flow.md`, run full workspace build/live verification, and close Phase 6.
+- **Phase 7 — Asynchronous Messaging and Notifications**: Awaiting explicit user approval for the Phase 7 execution plan (`outbox_events` schema & transactional outbox relay, RabbitMQ exchanges/durable queues/DLQs/retry policies, idempotent notification consumers, booking confirmation/payment failure/expiry event handlers, and failure-mode tests).

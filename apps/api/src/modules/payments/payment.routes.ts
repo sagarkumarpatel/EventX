@@ -1,0 +1,16 @@
+import { Router, type RequestHandler } from 'express';
+import type { PaymentController } from './payment.controller';
+
+export function createPaymentsRouter(
+  controller: PaymentController,
+  authenticate: RequestHandler,
+): Router {
+  const router = Router();
+
+  router.post('/orders', authenticate, controller.createOrder);
+  router.get('/', authenticate, controller.listMine);
+  router.get('/:id', authenticate, controller.getById);
+  router.get('/:id/verify', authenticate, controller.verify);
+
+  return router;
+}

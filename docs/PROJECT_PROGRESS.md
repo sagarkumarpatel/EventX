@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 6 — Payment Integration (In Progress)
-**Current Subtask**: Task 6.1 — Payments, WebhookEvents & AuditLogs Schema, Env & Shared DTOs (Completed)
+**Current Subtask**: Task 6.2 — Payment Adapter, Sandbox Provider & Payment Order APIs (Completed)
 
 ---
 
@@ -202,6 +202,11 @@
   - Added shared payment DTOs in `packages/shared-types/src/payment.ts` and exported from `packages/shared-types`.
   - Verified `@eventx/shared-types` build, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`62/62` passing across `18` files).
 
+- **[Phase 6 — Task 6.2]**
+  - Created `apps/api/src/modules/payments/` (`payment-provider.interface.ts`, `sandbox-payment.provider.ts`, `payment.types.ts`, `payment.schema.ts`, `payment.repository.ts`, `payment.service.ts`, `payment.controller.ts`, `payment.routes.ts`) and mounted `/api/v1/payments` in `apps/api/src/app.ts`.
+  - Implemented `SandboxPaymentProvider` with HMAC-SHA256 (`t=...,v1=...`) signature generation/verification (`timingSafeEqual` + timestamp replay window), server-derived `booking.totalMinor` pricing, two-phase order initiation (never holding DB locks across gateway calls), `Idempotency-Key` replay/conflict enforcement, duplicate active payment prevention, gateway failure recovery, and `GET /api/v1/payments/:id/verify` synchronization.
+  - Added PostgreSQL integration tests in `payment.test.ts` (`65/65` workspace tests passing across `19` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -228,7 +233,6 @@
 
 ## Pending Tasks (Phase 6)
 
-- **[Phase 6 — Task 6.2]** Implement `PaymentProviderAdapter`, HMAC-signed Sandbox provider, and core `payments` endpoints (`POST /orders`, `GET /`, `GET /:id`, `GET /:id/verify`).
 - **[Phase 6 — Task 6.3]** Implement raw-body `POST /webhooks/payments` signature verification, deduplication, atomic booking confirmation (`HELD -> BOOKED`), late-payment recovery/auto-refund, manual refund endpoint, and concurrency/webhook tests.
 - **[Phase 6 — Task 6.4]** Implement frontend payment checkout flow on `/bookings/[id]`, Sandbox payment simulator, and `/payments` history page.
 - **[Phase 6 — Task 6.5]** Add `docs/api/payments.md`, `docs/diagrams/payment-flow.md`, live build/smoke verification, and close Phase 6.
@@ -252,4 +256,4 @@
 
 ## Next Recommended Task
 
-- **Phase 6 — Task 6.2**: Implement the `PaymentProviderAdapter` interface, HMAC-SHA256 Sandbox Payment Gateway adapter, and `payments` API module (`POST /api/v1/payments/orders` with `Idempotency-Key`, `GET /api/v1/payments`, `GET /api/v1/payments/:id`, and server-side `GET /api/v1/payments/:id/verify`).
+- **Phase 6 — Task 6.3**: Implement raw-body `POST /api/v1/webhooks/payments` signature verification & `webhook_events` deduplication, atomic `PENDING_PAYMENT -> CONFIRMED` (`HELD -> BOOKED`), late-payment recovery / automatic refund + `audit_logs`, manual `POST /api/v1/payments/:id/refund`, and webhook/race tests in `payment.test.ts`.

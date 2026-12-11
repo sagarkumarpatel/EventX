@@ -33,6 +33,12 @@ import { InventoryController } from './modules/inventory/inventory.controller';
 import { InventoryRepository } from './modules/inventory/inventory.repository';
 import { createInventoryRouter } from './modules/inventory/inventory.routes';
 import { InventoryService } from './modules/inventory/inventory.service';
+import type { PaymentProviderAdapter } from './modules/payments/payment-provider.interface';
+import { PaymentController } from './modules/payments/payment.controller';
+import { PaymentRepository } from './modules/payments/payment.repository';
+import { createPaymentsRouter } from './modules/payments/payment.routes';
+import { PaymentService } from './modules/payments/payment.service';
+import { SandboxPaymentProvider } from './modules/payments/sandbox-payment.provider';
 import { UsersController } from './modules/users/users.controller';
 import { UsersRepository } from './modules/users/users.repository';
 import { createUsersRouter } from './modules/users/users.routes';
@@ -49,6 +55,7 @@ export interface CreateAppOptions {
   readinessProbes?: ReadinessProbes;
   prisma?: PrismaClient;
   redis?: RedisRateLimitClient & RedisHoldTracker;
+  paymentProvider?: PaymentProviderAdapter;
   authRateLimitMax?: number;
 }
 
@@ -148,6 +155,17 @@ export function createApp(options: CreateAppOptions): Express {
     );
     const bookingController = new BookingController(bookingService);
     app.use('/api/v1/bookings', createBookingsRouter(bookingController, authenticate));
+
+    const paymentProvider =
+      options.paymentProvider ??
+      new SandboxPaymentProvider({
+        webhookSecret: env.PAYMENT_WEBHOOK_SECRET,
+        toleranceSeconds: env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS,
+      });
+    const paymentRepo = new PaymentRepository(prisma);
+    const paymentService = new PaymentService(paymentRepo, paymentProvider, logger);
+    const paymentController = new PaymentController(paymentService);
+    app.use('/api/v1/payments', createPaymentsRouter(paymentController, authenticate));
   }
 
   app.use(notFoundHandler);

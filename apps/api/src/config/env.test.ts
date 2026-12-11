@@ -32,6 +32,7 @@ describe('parseEnv', () => {
     expect(parsed.EVENT_CACHE_TTL_SECONDS).toBe(120);
     expect(parsed.EVENT_LIST_CACHE_TTL_SECONDS).toBe(60);
     expect(parsed.POPULAR_EVENTS_CACHE_TTL_SECONDS).toBe(180);
+    expect(parsed.ANALYTICS_CACHE_TTL_SECONDS).toBe(30);
     expect(parsed.INSTANCE_ID.length).toBeGreaterThan(0);
     expect(parsed.TRUST_PROXY).toBe(1);
     expect(parsed.DB_CONNECTION_LIMIT).toBe(15);

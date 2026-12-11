@@ -85,6 +85,8 @@ model User {
   auditLogs       AuditLog[]
   notifications   Notification[]
 
+  @@index([role, createdAt])
+  @@index([isActive, createdAt])
   @@map("users")
 }
 
@@ -241,6 +243,9 @@ model Booking {
   @@index([userId, createdAt])
   @@index([userId, status, createdAt])
   @@index([eventId, status])
+  @@index([eventId, createdAt])
+  @@index([status, createdAt])
+  @@index([createdAt])
   @@index([status, expiresAt])
   @@map("bookings")
 }
@@ -308,6 +313,8 @@ model Payment {
   @@index([userId, createdAt])
   @@index([userId, status, createdAt])
   @@index([status])
+  @@index([status, succeededAt])
+  @@index([createdAt])
   @@map("payments")
 }
 
@@ -342,6 +349,7 @@ model AuditLog {
   @@index([targetType, targetId])
   @@index([actorId, createdAt])
   @@index([action, createdAt])
+  @@index([createdAt])
   @@map("audit_logs")
 }
 

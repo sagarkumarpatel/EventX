@@ -47,6 +47,7 @@ const envSchema = z.object({
   EVENT_CACHE_TTL_SECONDS: z.coerce.number().int().min(5).max(3600).default(120),
   EVENT_LIST_CACHE_TTL_SECONDS: z.coerce.number().int().min(5).max(1800).default(60),
   POPULAR_EVENTS_CACHE_TTL_SECONDS: z.coerce.number().int().min(5).max(3600).default(180),
+  ANALYTICS_CACHE_TTL_SECONDS: z.coerce.number().int().min(5).max(300).default(30),
   INSTANCE_ID: z.string().trim().min(1).default(os.hostname()),
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(1),
   DB_CONNECTION_LIMIT: z.coerce.number().int().min(1).max(100).default(15),

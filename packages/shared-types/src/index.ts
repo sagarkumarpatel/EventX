@@ -7,3 +7,5 @@ export * from './inventory';
 export * from './booking';
 export * from './payment';
 export * from './notification';
+export * from './analytics';
+export * from './admin';

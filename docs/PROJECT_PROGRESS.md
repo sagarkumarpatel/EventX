@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-11
-**Current Phase**: Phase 9 — Scalability and Distributed Systems (Completed)
-**Current Subtask**: Task 9.5 — Scalability Architecture Docs, Diagrams & Phase 9 Closure (Completed)
+**Current Phase**: Phase 10 — Admin Dashboard and Analytics (In Progress)
+**Current Subtask**: Task 10.1 — Shared Analytics & Admin DTOs, Analytics DB Indexes & Cache Config (Completed)
 
 ---
 
@@ -20,7 +20,7 @@
 | **7** | Asynchronous Messaging and Notifications | Completed |
 | **8** | Caching and Performance Optimization | Completed |
 | **9** | Scalability and Distributed Systems | Completed |
-| **10** | Admin Dashboard and Analytics | Pending |
+| **10** | Admin Dashboard and Analytics | In Progress |
 | **11** | Testing and Reliability | Pending |
 | **12** | Deployment and Production Readiness | Pending |
 
@@ -307,6 +307,11 @@
   - Added `docs/decisions/007-read-replicas-and-circuit-breaker.md` and updated `docs/decisions/README.md`.
   - Verified full workspace `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, full monorepo `pnpm build` (`shared-types`, `api`, `web` `12/12` routes), live Docker infrastructure health, Prisma migrations (`8` migrations up to date), and `pnpm test` (`96/96` passing across `29` test files).
 
+- **[Phase 10 — Task 10.1]**
+  - Added shared analytics and admin DTOs in `packages/shared-types/src/analytics.ts` and `packages/shared-types/src/admin.ts`, exported via `packages/shared-types/src/index.ts`.
+  - Added analytics & admin query indexes to `prisma/schema.prisma` (`users`, `bookings`, `payments`, `audit_logs`) and applied Prisma migration `20261211091046_add_analytics_indexes`.
+  - Added `ANALYTICS_CACHE_TTL_SECONDS` (`env.ts`, `.env.example`, `env.test.ts`) and created `AnalyticsCacheCoordinator` (`apps/api/src/modules/analytics/analytics-cache.ts`) with unit tests (`analytics-cache.test.ts`).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -347,6 +352,13 @@
 
 - None — Phase 9 deliverables and verification gates are complete.
 
+## Pending Tasks (Phase 10)
+
+- Task 10.2: Implement `analytics` backend module (`/api/v1/analytics/*`) and PostgreSQL aggregation tests.
+- Task 10.3: Implement `admin` backend module (`/api/v1/admin/*`) with audit-logged management actions and tests.
+- Task 10.4: Implement frontend Admin API clients and `/admin` dashboard UI.
+- Task 10.5: Add analytics architecture docs, run full verification, and close Phase 10.
+
 ---
 
 ## Technical Decisions Logged So Far
@@ -366,4 +378,4 @@
 
 ## Next Recommended Task
 
-- **Phase 10 — Admin Dashboard and Analytics**: Implement admin-only platform statistics, revenue/booking trends, event performance metrics, user/event/booking management controls, date/event filters, and lightweight aggregation queries without overloading transactional database paths.
+- **Phase 10 — Task 10.2 (`Analytics` Backend Module)**: Implement admin-only `/api/v1/analytics/overview`, `/api/v1/analytics/trends`, and `/api/v1/analytics/events` endpoints backed by index-supported SQL aggregations and `AnalyticsCacheCoordinator`.

@@ -60,6 +60,7 @@ describe('Payments module & Sandbox Provider integration (PostgreSQL)', () => {
     EVENT_CACHE_TTL_SECONDS: 120,
     EVENT_LIST_CACHE_TTL_SECONDS: 60,
     POPULAR_EVENTS_CACHE_TTL_SECONDS: 180,
+    ANALYTICS_CACHE_TTL_SECONDS: 30,
     INSTANCE_ID: 'api-test',
     TRUST_PROXY: 1,
     DB_CONNECTION_LIMIT: 15,

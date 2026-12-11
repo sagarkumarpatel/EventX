@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 12 — Deployment and Production Readiness (In Progress)
-**Current Subtask**: Task 12.2 — Production Docker Images & Production Compose Stack (Completed)
+**Current Subtask**: Task 12.3 — Production Nginx Reverse Proxy & Environment Separation (Completed)
 
 ---
 
@@ -363,6 +363,11 @@
   - Created isolated `docker-compose.prod.yml` (`name: eventx-prod`) orchestrating `postgres`, password-protected `redis`, `rabbitmq`, one-shot `migrate`, hardened `api-1` & `api-2`, `web`, `nginx`, `prometheus`, and `grafana`, plus updated `infrastructure/docker/README.md` and Grafana dashboard mount (`/var/lib/grafana/dashboards`).
   - Verified full Docker image builds and live Compose stack health (`postgres`, `redis`, `rabbitmq`, `migrate` exit `0`, `api-1`, `api-2`, `web`, `nginx`, `prometheus` scraping `api-1`/`api-2`, and `grafana` serving provisioned `EventX API & Resilience Overview` dashboard).
 
+- **[Phase 12 — Task 12.3]**
+  - Created `infrastructure/nginx/nginx.prod.conf` routing `/` and `/_next/static/` -> `eventx_web` (`web:3000`), `/api/`, `/health`, and `/ready` -> `eventx_api` (`api-1:4000`, `api-2:4000`), blocking external `/metrics` & `/api/v1/metrics` (`403`), enabling gzip compression, `server_tokens off`, immutable asset caching, and security response headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), and updated `infrastructure/nginx/README.md`.
+  - Created `.env.production.example` documenting strict production secret/env configuration and updated `.gitignore` + `.dockerignore` (`!.env.production.example`) while keeping `.env.production` ignored.
+  - Wired `nginx.prod.conf` into `docker-compose.prod.yml` and verified live edge routing (`nginx -t`, `GET /` `200 OK`, `GET /api/v1/events` round-robin across `api-1`/`api-2`, `GET /ready` `200 OK`, `GET /metrics` & `/api/v1/metrics` `403`, and internal Prometheus scraping active).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -413,7 +418,6 @@
 
 ## Pending Tasks (Phase 12)
 
-- **Task 12.3**: Production Nginx reverse proxy & environment templates (`.env.production.example`)
 - **Task 12.4**: CI/CD workflow (`.github/workflows/ci.yml`) & automated deploy/migrate verification script
 - **Task 12.5**: Backup & recovery runbook, OWASP security review, root `README.md` / architecture docs update, and final stack verification
 
@@ -436,4 +440,4 @@
 
 ## Next Recommended Task
 
-- **Phase 12 — Task 12.3**: Create production Nginx reverse proxy configuration (`infrastructure/nginx/nginx.prod.conf` routing `/` -> `web`, `/api/` -> `eventx_api`, `/metrics` restricted to internal/private access, security headers, gzip) and `.env.production.example` environment template.
+- **Phase 12 — Task 12.4**: Create GitHub Actions CI/CD workflow (`.github/workflows/ci.yml`) running workspace typecheck, lint, formatting, Postgres/Redis/RabbitMQ integration suites, and Docker image build verification.

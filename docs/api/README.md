@@ -7,3 +7,4 @@ Domain API specifications implemented so far:
 - [Seat Inventory & Pricing API](inventory.md) (Phase 4)
 - [Bookings & Reservations API](bookings.md) (Phase 5)
 - [Payments & Webhooks API](payments.md) (Phase 6)
+- [Asynchronous Messaging & Notifications API](notifications.md) (Phase 7)

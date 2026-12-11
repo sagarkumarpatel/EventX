@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-11
-**Current Phase**: Phase 7 — Asynchronous Messaging and Notifications (In Progress)
-**Current Subtask**: Task 7.4 — Frontend Notifications Inbox & Navigation Link (Completed)
+**Current Phase**: Phase 7 — Asynchronous Messaging and Notifications (Completed)
+**Current Subtask**: Task 7.5 — Notifications Docs, Messaging Diagrams & Phase 7 Closure (Completed)
 
 ---
 
@@ -17,7 +17,7 @@
 | **4** | Seat Inventory Management | Completed |
 | **5** | Booking and Reservation Engine | Completed |
 | **6** | Payment Integration | Completed |
-| **7** | Asynchronous Messaging and Notifications | In Progress |
+| **7** | Asynchronous Messaging and Notifications | Completed |
 | **8** | Caching and Performance Optimization | Pending |
 | **9** | Scalability and Distributed Systems | Pending |
 | **10** | Admin Dashboard and Analytics | Pending |
@@ -249,6 +249,11 @@
   - Built `/notifications` (`apps/web/src/app/notifications/page.tsx`) inbox page with status filter (`All statuses`, `SENT`, `PENDING`, `FAILED`), manual refresh, expandable email body inspection, and pagination, plus **Notifications** link in `apps/web/src/components/navbar.tsx`.
   - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm --filter @eventx/web build` (`12/12` routes built including `/notifications`), and `pnpm test` (`81/81` passing across `23` files).
 
+- **[Phase 7 — Task 7.5]**
+  - Created `docs/api/notifications.md` (covering transactional outbox domain events, durable RabbitMQ exchange/queue/DLQ topology, `GET /api/v1/notifications`, environment configuration, and Dead-Letter Queue operational triage/replay runbook) and updated `docs/api/README.md`.
+  - Created `docs/diagrams/messaging-flow.md` with Mermaid diagrams for the Transactional Outbox Relay + Idempotent Consumer flow and RabbitMQ Retry/DLQ topology.
+  - Verified live Docker containers (`eventx-postgres`, `eventx-redis`, `eventx-rabbitmq` healthy), Prisma migrations (`7` migrations up to date on PostgreSQL `5433`), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, full monorepo `pnpm build` (`shared-types`, `api`, `web` `12/12` routes), and `pnpm test` (`81/81` passing across `23` test files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -279,7 +284,7 @@
 
 ## Pending Tasks (Phase 7)
 
-- **[Phase 7 — Task 7.5]** Add `docs/api/notifications.md` (with Dead-Letter recovery runbook) & `docs/diagrams/messaging-flow.md`, run full build/live checks, and close Phase 7.
+- None — Phase 7 deliverables and verification gates are complete.
 
 ---
 
@@ -300,4 +305,4 @@
 
 ## Next Recommended Task
 
-- **Phase 7 — Task 7.5**: Document the asynchronous messaging & notifications API (`docs/api/notifications.md`, including the RabbitMQ Dead-Letter Queue recovery runbook) and Mermaid sequence/topology diagrams (`docs/diagrams/messaging-flow.md`), verify full monorepo build & live tests, and close Phase 7.
+- **Phase 8 — Caching and Performance Optimization**: Implement Redis event-detail and popular-event caching with cache invalidation on updates, observable hit/miss metrics/logging, database index/query audit, and before/after benchmark measurement (preserving PostgreSQL as the sole source of truth for inventory).

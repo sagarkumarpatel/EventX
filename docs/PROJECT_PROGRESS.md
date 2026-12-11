@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-11
-**Current Phase**: Phase 8 — Caching and Performance Optimization (In Progress)
-**Current Subtask**: Task 8.4 — Frontend Popular Events Showcase & API Client (Completed)
+**Current Phase**: Phase 8 — Caching and Performance Optimization (Completed)
+**Current Subtask**: Task 8.5 — Benchmarks, Docs & Phase 8 Closure (Completed)
 
 ---
 
@@ -18,7 +18,7 @@
 | **5** | Booking and Reservation Engine | Completed |
 | **6** | Payment Integration | Completed |
 | **7** | Asynchronous Messaging and Notifications | Completed |
-| **8** | Caching and Performance Optimization | In Progress |
+| **8** | Caching and Performance Optimization | Completed |
 | **9** | Scalability and Distributed Systems | Pending |
 | **10** | Admin Dashboard and Analytics | Pending |
 | **11** | Testing and Reliability | Pending |
@@ -276,6 +276,11 @@
   - Extended `EventCard` (`apps/web/src/components/event-card.tsx`) with an optional `bookingCount` badge and surfaced a **Popular Events** showcase section on `/events` (`apps/web/src/app/events/page.tsx`) during default browsing.
   - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm --filter @eventx/web build` (`12/12` routes), and `pnpm test` (`85/85` passing across `25` files).
 
+- **[Phase 8 — Task 8.5]**
+  - Executed reproducible local Redis (`HIT`) vs PostgreSQL (`BYPASS`) endpoint latency benchmarks across `100` requests/endpoint and recorded real measured `avg`/`p50`/`p95`/`p99` timings and `EXPLAIN ANALYZE` plans in `docs/performance/phase-8-benchmarks.md`.
+  - Updated `docs/api/venues-events.md` with `GET /api/v1/events/popular`, `X-Cache` response headers, invalidation rules, and `GET /api/v1/health/cache`.
+  - Verified live Docker containers (`eventx-postgres`, `eventx-redis`, `eventx-rabbitmq` healthy), Prisma schema (`8` migrations up to date on PostgreSQL `5433`), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, full monorepo `pnpm build` (`shared-types`, `api`, `web` `12/12` routes), and `pnpm test` (`85/85` passing across `25` test files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -310,7 +315,7 @@
 
 ## Pending Tasks (Phase 8)
 
-- **[Phase 8 — Task 8.5]** Measure before/after cache and query latency benchmarks (`docs/performance/phase-8-benchmarks.md`), update API docs, and close Phase 8.
+- None — Phase 8 deliverables and verification gates are complete.
 
 ---
 
@@ -331,4 +336,4 @@
 
 ## Next Recommended Task
 
-- **Phase 8 — Task 8.5**: Run reproducible before/after Redis cache (`MISS` vs `HIT`) and indexed PostgreSQL benchmarks, document results in `docs/performance/phase-8-benchmarks.md`, update API docs (`docs/api/venues-events.md`), run full verification, and close Phase 8.
+- **Phase 9 — Scalability and Distributed Systems**: Configure Nginx multi-instance load balancing, Redis-backed cross-instance rate limiting, HTTP/external dependency timeouts, retries with exponential backoff/jitter, circuit breaker protection, graceful shutdown verification, and horizontal scaling documentation.

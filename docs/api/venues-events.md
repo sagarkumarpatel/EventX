@@ -47,8 +47,15 @@ Atomically adds a batch (`1..2000`) of physical seats (`section`, `rowLabel`, `s
 
 ### `GET /api/v1/events`
 Public search, filter, and paginated listing of **`PUBLISHED` events only**, ordered by `startsAt ASC`.
-- **Query Params**: `q` (matches title/description/category/venue name/city), `category`, `city`, `dateFrom` (ISO UTC), `dateTo` (ISO UTC), `page` (`1`), `limit` (`20`, max `100`).
+- **Query Params**: `q` (matches title/description/category/venue name/city; accelerated by PostgreSQL `pg_trgm` GIN indexes), `category`, `city`, `dateFrom` (ISO UTC), `dateTo` (ISO UTC), `page` (`1`), `limit` (`20`, max `100`).
+- **Caching**: Look-aside cached in Redis (`EVENT_LIST_CACHE_TTL_SECONDS=60`) under a versioned list namespace (`events:list:version`). Emits `X-Cache: HIT | MISS | BYPASS`.
 - **Responses**: `200 OK` (`EventDto[]` with `venue` summary and `PaginationMeta`).
+
+### `GET /api/v1/events/popular`
+Returns upcoming (`endsAt > NOW()`) `PUBLISHED` events ranked by active booking count (`CONFIRMED` and `PENDING_PAYMENT`) descending, then `startsAt ASC`.
+- **Query Params**: `limit` (`1..20`, default `6`).
+- **Caching**: Look-aside cached in Redis (`POPULAR_EVENTS_CACHE_TTL_SECONDS=180`) under `events:popular:version`. Emits `X-Cache: HIT | MISS | BYPASS`.
+- **Responses**: `200 OK` (`PopularEventDto[]`).
 
 ### `GET /api/v1/events/mine`
 Lists events owned by the authenticated organizer across all statuses (`DRAFT`, `PUBLISHED`, `CANCELLED`).
@@ -61,6 +68,7 @@ Fetches any event (including `DRAFT` and `CANCELLED`) for the owning organizer o
 
 ### `GET /api/v1/events/:idOrSlug`
 Public lookup of a **`PUBLISHED`** event by UUID or unique `slug`. Unpublished or cancelled events return `404`.
+- **Caching**: Look-aside cached in Redis (`EVENT_CACHE_TTL_SECONDS=120`) under both `event:detail:id:<id>` and `event:detail:slug:<slug>`. Emits `X-Cache: HIT | MISS | BYPASS`.
 - **Responses**: `200 OK` (`EventDto`), `404 NOT_FOUND`.
 
 ### `POST /api/v1/events`
@@ -83,3 +91,13 @@ Transitions `DRAFT -> PUBLISHED` after validating:
 Transitions `DRAFT | PUBLISHED -> CANCELLED`.
 - **Auth / RBAC**: `ORGANIZER` (owner only) or `ADMIN`.
 - **Responses**: `200 OK` (`EventDto`), `400 BAD_REQUEST`, `403`, `404`.
+
+---
+
+## Cache Invalidation & Telemetry
+
+- **Automatic Invalidation**:
+  - `PATCH /api/v1/events/:id`, `POST /api/v1/events/:id/publish`, and `POST /api/v1/events/:id/cancel` delete detail keys (`id` + `slug`) and increment `events:list:version` and `events:popular:version`.
+  - `PATCH /api/v1/venues/:id` invalidates cached detail keys for all events hosted at that venue and bumps list/popular versions.
+- **Cache Telemetry (`GET /api/v1/health/cache`)**: Returns `CacheStatsDto` (`hits`, `misses`, `bypasses`, `sets`, `invalidations`, `hitRate`).
+- **Fail-Open Behavior**: When Redis is unavailable, reads/writes fall back directly to PostgreSQL with `X-Cache: BYPASS`. Seat booking mutations always bypass caches and lock PostgreSQL directly.

@@ -163,14 +163,15 @@ export function createApp(options: CreateAppOptions): Express {
     const optionalAuthenticate = createOptionalAuthenticateMiddleware(env.JWT_ACCESS_SECRET);
     const authRateLimiter = createRateLimiter({
       windowMs: AUTH_RATE_LIMIT_WINDOW_MS,
-      max: options.authRateLimitMax ?? DEFAULT_AUTH_RATE_LIMIT_MAX,
+      max: options.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX ?? DEFAULT_AUTH_RATE_LIMIT_MAX,
       redis,
       logger,
       prefix: 'rl:auth:',
     });
     const apiWriteRateLimiter = createRateLimiter({
       windowMs: API_WRITE_RATE_LIMIT_WINDOW_MS,
-      max: options.apiRateLimitMax ?? DEFAULT_API_WRITE_RATE_LIMIT_MAX,
+      max:
+        options.apiRateLimitMax ?? env.API_WRITE_RATE_LIMIT_MAX ?? DEFAULT_API_WRITE_RATE_LIMIT_MAX,
       redis,
       logger,
       prefix: 'rl:write:',

@@ -55,6 +55,8 @@ const envSchema = z.object({
   EXTERNAL_CALL_TIMEOUT_MS: z.coerce.number().int().min(200).max(60_000).default(5_000),
   CIRCUIT_BREAKER_FAILURE_THRESHOLD: z.coerce.number().int().min(1).max(50).default(5),
   CIRCUIT_BREAKER_RESET_MS: z.coerce.number().int().min(500).max(300_000).default(30_000),
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100_000).optional(),
+  API_WRITE_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100_000).optional(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

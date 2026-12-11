@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-11
-**Current Phase**: Phase 7 — Asynchronous Messaging and Notifications (Completed)
-**Current Subtask**: Task 7.5 — Notifications Docs, Messaging Diagrams & Phase 7 Closure (Completed)
+**Current Phase**: Phase 8 — Caching and Performance Optimization (In Progress)
+**Current Subtask**: Task 8.1 — Cache Infrastructure, Telemetry, Config & Shared Types (Completed)
 
 ---
 
@@ -18,7 +18,7 @@
 | **5** | Booking and Reservation Engine | Completed |
 | **6** | Payment Integration | Completed |
 | **7** | Asynchronous Messaging and Notifications | Completed |
-| **8** | Caching and Performance Optimization | Pending |
+| **8** | Caching and Performance Optimization | In Progress |
 | **9** | Scalability and Distributed Systems | Pending |
 | **10** | Admin Dashboard and Analytics | Pending |
 | **11** | Testing and Reliability | Pending |
@@ -254,6 +254,11 @@
   - Created `docs/diagrams/messaging-flow.md` with Mermaid diagrams for the Transactional Outbox Relay + Idempotent Consumer flow and RabbitMQ Retry/DLQ topology.
   - Verified live Docker containers (`eventx-postgres`, `eventx-redis`, `eventx-rabbitmq` healthy), Prisma migrations (`7` migrations up to date on PostgreSQL `5433`), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, full monorepo `pnpm build` (`shared-types`, `api`, `web` `12/12` routes), and `pnpm test` (`81/81` passing across `23` test files).
 
+- **[Phase 8 — Task 8.1]**
+  - Added `EVENT_CACHE_TTL_SECONDS`, `EVENT_LIST_CACHE_TTL_SECONDS`, and `POPULAR_EVENTS_CACHE_TTL_SECONDS` to `apps/api/src/config/env.ts`, `.env.example`, and test fixtures (`apps/api/src/config/env.test.ts` + 8 integration test files).
+  - Added `CacheLookupStatus` (`HIT | MISS | BYPASS`) and `CacheStatsDto` to `packages/shared-types/src/api.ts` and rebuilt `@eventx/shared-types`.
+  - Implemented `RedisCacheService` (`getJson`, `setJson`, `del`, `getNamespaceVersion`, `bumpNamespaceVersion`, `getStats`, `resetStats`) with fail-open degradation when Redis is absent/disconnected and structured hit/miss telemetry in `apps/api/src/infrastructure/cache.ts`, plus unit tests in `apps/api/src/infrastructure/cache.test.ts` (`83/83` passing across `24` test files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -286,6 +291,13 @@
 
 - None — Phase 7 deliverables and verification gates are complete.
 
+## Pending Tasks (Phase 8)
+
+- **[Phase 8 — Task 8.2]** Implement Redis look-aside caching and O(1) namespace invalidation for event detail, event listing, and `GET /api/v1/events/popular` with `X-Cache` headers and live Redis tests.
+- **[Phase 8 — Task 8.3]** Audit and add PostgreSQL performance indexes via Prisma migration, verify query plans with `EXPLAIN ANALYZE`, and validate authoritative booking invariants against cached reads.
+- **[Phase 8 — Task 8.4]** Add frontend `fetchPopularEvents` API helper/tests and Popular Events section on `/events`.
+- **[Phase 8 — Task 8.5]** Measure before/after cache and query latency benchmarks (`docs/performance/phase-8-benchmarks.md`), update API docs, and close Phase 8.
+
 ---
 
 ## Technical Decisions Logged So Far
@@ -305,4 +317,4 @@
 
 ## Next Recommended Task
 
-- **Phase 8 — Caching and Performance Optimization**: Implement Redis event-detail and popular-event caching with cache invalidation on updates, observable hit/miss metrics/logging, database index/query audit, and before/after benchmark measurement (preserving PostgreSQL as the sole source of truth for inventory).
+- **Phase 8 — Task 8.2**: Implement Redis look-aside caching and deterministic invalidation (`EventService` + `VenueService`) for public event details (`GET /api/v1/events/:idOrSlug`), public event listings (`GET /api/v1/events`), and `GET /api/v1/events/popular` with `X-Cache` headers and live Redis integration tests.

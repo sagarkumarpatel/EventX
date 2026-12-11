@@ -52,6 +52,9 @@ describe('Seat Inventory Management integration (PostgreSQL)', () => {
     OUTBOX_POLL_INTERVAL_MS: 2_000,
     NOTIFICATION_MAX_RETRIES: 3,
     NOTIFICATION_RETRY_DELAY_MS: 500,
+    EVENT_CACHE_TTL_SECONDS: 120,
+    EVENT_LIST_CACHE_TTL_SECONDS: 60,
+    POPULAR_EVENTS_CACHE_TTL_SECONDS: 180,
   };
 
   async function createAccountWithRole(role: PrismaUserRole) {

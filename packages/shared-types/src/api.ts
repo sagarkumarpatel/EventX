@@ -31,6 +31,17 @@ export type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
 
 export type DependencyStatus = 'up' | 'down' | 'not_configured';
 
+export type CacheLookupStatus = 'HIT' | 'MISS' | 'BYPASS';
+
+export interface CacheStatsDto {
+  hits: number;
+  misses: number;
+  bypasses: number;
+  sets: number;
+  invalidations: number;
+  hitRate: number;
+}
+
 export interface ReadinessStatusResponse {
   status: 'ok' | 'degraded';
   timestamp: string;

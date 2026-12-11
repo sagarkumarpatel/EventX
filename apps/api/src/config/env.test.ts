@@ -29,6 +29,9 @@ describe('parseEnv', () => {
     expect(parsed.OUTBOX_POLL_INTERVAL_MS).toBe(2_000);
     expect(parsed.NOTIFICATION_MAX_RETRIES).toBe(3);
     expect(parsed.NOTIFICATION_RETRY_DELAY_MS).toBe(5_000);
+    expect(parsed.EVENT_CACHE_TTL_SECONDS).toBe(120);
+    expect(parsed.EVENT_LIST_CACHE_TTL_SECONDS).toBe(60);
+    expect(parsed.POPULAR_EVENTS_CACHE_TTL_SECONDS).toBe(180);
   });
 
   it('throws descriptive error when required variables or secrets are invalid', () => {

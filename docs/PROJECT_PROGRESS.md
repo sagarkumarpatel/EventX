@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-11
-**Current Phase**: Phase 9 — Scalability and Distributed Systems (In Progress)
-**Current Subtask**: Task 9.4 — Graceful Shutdown Draining & Multi-Instance Coordination Tests (Completed)
+**Current Phase**: Phase 9 — Scalability and Distributed Systems (Completed)
+**Current Subtask**: Task 9.5 — Scalability Architecture Docs, Diagrams & Phase 9 Closure (Completed)
 
 ---
 
@@ -19,7 +19,7 @@
 | **6** | Payment Integration | Completed |
 | **7** | Asynchronous Messaging and Notifications | Completed |
 | **8** | Caching and Performance Optimization | Completed |
-| **9** | Scalability and Distributed Systems | In Progress |
+| **9** | Scalability and Distributed Systems | Completed |
 | **10** | Admin Dashboard and Analytics | Pending |
 | **11** | Testing and Reliability | Pending |
 | **12** | Deployment and Production Readiness | Pending |
@@ -301,6 +301,12 @@
   - Extended `ReadinessStatusResponse` (`packages/shared-types/src/api.ts`) and `HealthService.getReadiness` (`apps/api/src/modules/health/health.service.ts`) with a `draining` state (`503` on `/ready`) triggered immediately on `SIGINT`/`SIGTERM`, plus `server.closeIdleConnections?.()` keepalive socket drainage in `apps/api/src/server.ts`.
   - Added readiness draining unit test in `apps/api/src/infrastructure/readiness.test.ts` and multi-instance coordination tests in `apps/api/src/modules/health/scaling-coordination.test.ts` verifying draining `503`, concurrent two-instance reservation lock protection (zero double-booking), and parallel `BookingExpiryWorker` / `OutboxRelayWorker` `FOR UPDATE SKIP LOCKED` exclusivity (`96/96` passing across `29` files).
 
+- **[Phase 9 — Task 9.5]**
+  - Created `docs/architecture/scalability.md` (and linked from `docs/architecture/README.md`) documenting Nginx multi-instance routing, PostgreSQL pool budgeting (`DB_CONNECTION_LIMIT`), `FOR UPDATE SKIP LOCKED` coordination, `CircuitBreaker` / jittered retry isolation, graceful draining, and explicit read-replica lag trade-offs.
+  - Created `docs/diagrams/scaling-flow.md` with Mermaid architecture, circuit breaker state machine, and graceful draining sequence diagrams.
+  - Added `docs/decisions/007-read-replicas-and-circuit-breaker.md` and updated `docs/decisions/README.md`.
+  - Verified full workspace `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, full monorepo `pnpm build` (`shared-types`, `api`, `web` `12/12` routes), live Docker infrastructure health, Prisma migrations (`8` migrations up to date), and `pnpm test` (`96/96` passing across `29` test files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -339,7 +345,7 @@
 
 ## Pending Tasks (Phase 9)
 
-- **[Phase 9 — Task 9.5]** Document horizontal scaling architecture, DB pooling, read-replica consistency trade-offs, and deployment diagrams (`docs/architecture/scalability.md`, `docs/diagrams/scaling-flow.md`, ADRs) and close Phase 9.
+- None — Phase 9 deliverables and verification gates are complete.
 
 ---
 
@@ -360,4 +366,4 @@
 
 ## Next Recommended Task
 
-- **Phase 9 — Task 9.5**: Create `docs/architecture/scalability.md`, `docs/diagrams/scaling-flow.md` (Nginx multi-instance + Circuit Breaker + DB Pool diagrams), and scaling/consistency/read-replica ADRs, run full monorepo verification, and close Phase 9.
+- **Phase 10 — Admin Dashboard and Analytics**: Implement admin-only platform statistics, revenue/booking trends, event performance metrics, user/event/booking management controls, date/event filters, and lightweight aggregation queries without overloading transactional database paths.

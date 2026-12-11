@@ -10,3 +10,4 @@ This directory captures the core engineering decisions behind **EventX**, includ
 | [004](./004-rabbitmq-and-transactional-outbox.md) | RabbitMQ & Transactional Outbox Pattern | Why RabbitMQ, durable queues, DLQs, transactional outbox consistency |
 | [005](./005-idempotency-and-payment-recovery.md) | Idempotency & Payment Failure Recovery | Request/webhook idempotency, payment retries, late-payment recovery |
 | [006](./006-horizontal-scaling-and-consistency.md) | Horizontal Scaling & Consistency Trade-offs | Stateless API scaling behind Nginx, pooling, circuit breakers, consistency model |
+| [007](./007-read-replicas-and-circuit-breaker.md) | Circuit Breaker Resilience & Deferring Read Replicas | `ResilientPaymentProvider`, `SKIP LOCKED` vs Redlock, read-replica lag trade-offs |

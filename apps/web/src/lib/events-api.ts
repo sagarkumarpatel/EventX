@@ -4,6 +4,7 @@ import type {
   EventStatus,
   ListEventsQueryDto,
   PaginationMeta,
+  PopularEventDto,
   PricingTierInputDto,
   UpdateEventRequestDto,
 } from '@eventx/shared-types';
@@ -51,12 +52,26 @@ export function buildEventsQueryString(query: ListEventsQueryDto): string {
   return qs ? `?${qs}` : '';
 }
 
+export function buildPopularEventsQueryString(limit?: number): string {
+  if (limit === undefined) {
+    return '';
+  }
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+  return `?limit=${safeLimit}`;
+}
+
 export async function fetchPublicEvents(
   query: ListEventsQueryDto = {},
 ): Promise<{ events: EventDto[]; meta?: PaginationMeta }> {
   const qs = buildEventsQueryString(query);
   const res = await apiFetch<EventDto[]>(`/events${qs}`, { skipAuthRefresh: true });
   return { events: res.data, meta: res.meta };
+}
+
+export async function fetchPopularEvents(limit = 3): Promise<PopularEventDto[]> {
+  const qs = buildPopularEventsQueryString(limit);
+  const res = await apiFetch<PopularEventDto[]>(`/events/popular${qs}`, { skipAuthRefresh: true });
+  return res.data;
 }
 
 export async function fetchPublicEvent(idOrSlug: string): Promise<EventDto> {

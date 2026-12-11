@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { EventCard } from '@/components/event-card';
-import { fetchPublicEvents } from '@/lib/events-api';
+import { fetchPopularEvents, fetchPublicEvents } from '@/lib/events-api';
 
 const PAGE_LIMIT = 9;
 
@@ -30,6 +30,20 @@ export default function EventsPage() {
         limit: PAGE_LIMIT,
       }),
   });
+
+  const isDefaultBrowse =
+    !appliedFilters.q &&
+    !appliedFilters.category &&
+    !appliedFilters.city &&
+    appliedFilters.page === 1;
+
+  const popularQuery = useQuery({
+    queryKey: ['popular-events'],
+    queryFn: () => fetchPopularEvents(3),
+    enabled: isDefaultBrowse,
+  });
+
+  const popularEvents = popularQuery.data ?? [];
 
   function handleSearch(e: FormEvent) {
     e.preventDefault();
@@ -106,6 +120,20 @@ export default function EventsPage() {
       </form>
 
       <section className="mt-8">
+        {isDefaultBrowse && popularEvents.length > 0 && (
+          <div className="mb-10">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-xl font-semibold text-slate-900">Popular Events</h2>
+              <span className="text-xs font-medium text-slate-500">Ranked by active demand</span>
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {popularEvents.map((event) => (
+                <EventCard key={event.id} event={event} bookingCount={event.bookingCount} />
+              ))}
+            </div>
+          </div>
+        )}
+
         {eventsQuery.isLoading ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((item) => (

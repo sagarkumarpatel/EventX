@@ -1,7 +1,7 @@
 import type { EventDto } from '@eventx/shared-types';
 import Link from 'next/link';
 
-export function EventCard({ event }: { event: EventDto }) {
+export function EventCard({ event, bookingCount }: { event: EventDto; bookingCount?: number }) {
   const startDate = new Date(event.startsAt);
   const formattedDate = startDate.toLocaleDateString(undefined, {
     weekday: 'short',
@@ -18,9 +18,16 @@ export function EventCard({ event }: { event: EventDto }) {
     <article className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-300 hover:shadow-md">
       <div>
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
-            {event.category}
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+              {event.category}
+            </span>
+            {bookingCount !== undefined && (
+              <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                {bookingCount > 0 ? `${bookingCount} booked` : 'Popular'}
+              </span>
+            )}
+          </div>
           <span className="text-xs font-medium text-slate-500">
             {formattedDate} · {formattedTime}
           </span>

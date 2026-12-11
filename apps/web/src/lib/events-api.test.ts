@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildEventsQueryString } from './events-api';
+import { buildEventsQueryString, buildPopularEventsQueryString } from './events-api';
 import { generateSeatBatch } from './venues-api';
 
 describe('events and venues API helpers', () => {
@@ -14,6 +14,9 @@ describe('events and venues API helpers', () => {
         limit: 12,
       }),
     ).toBe('?q=rock&category=Music&page=2&limit=12');
+    expect(buildPopularEventsQueryString()).toBe('');
+    expect(buildPopularEventsQueryString(6)).toBe('?limit=6');
+    expect(buildPopularEventsQueryString(99)).toBe('?limit=20');
   });
 
   it('generates sequential seat batch inputs', () => {

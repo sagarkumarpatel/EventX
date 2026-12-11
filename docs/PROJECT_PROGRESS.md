@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 8 — Caching and Performance Optimization (In Progress)
-**Current Subtask**: Task 8.3 — PostgreSQL Indexes, Pagination Optimization & Cache Safety Tests (Completed)
+**Current Subtask**: Task 8.4 — Frontend Popular Events Showcase & API Client (Completed)
 
 ---
 
@@ -271,6 +271,11 @@
   - Optimized `EventRepository.listPublicPublished` and `EventRepository.listByOrganizer` via `resolvePaginatedTotal` to eliminate redundant `COUNT(*)` queries whenever fewer than `limit` rows return.
   - Added integration assertion in `apps/api/src/modules/events/event-cache.test.ts` verifying cached `X-Cache: HIT` event reads never weaken authoritative PostgreSQL seat locking (`409` on second user reservation) and verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`85/85` passing across `25` files).
 
+- **[Phase 8 — Task 8.4]**
+  - Added `buildPopularEventsQueryString` and `fetchPopularEvents` to `apps/web/src/lib/events-api.ts` and updated unit tests in `apps/web/src/lib/events-api.test.ts`.
+  - Extended `EventCard` (`apps/web/src/components/event-card.tsx`) with an optional `bookingCount` badge and surfaced a **Popular Events** showcase section on `/events` (`apps/web/src/app/events/page.tsx`) during default browsing.
+  - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm --filter @eventx/web build` (`12/12` routes), and `pnpm test` (`85/85` passing across `25` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -305,7 +310,6 @@
 
 ## Pending Tasks (Phase 8)
 
-- **[Phase 8 — Task 8.4]** Add frontend `fetchPopularEvents` API helper/tests and Popular Events section on `/events`.
 - **[Phase 8 — Task 8.5]** Measure before/after cache and query latency benchmarks (`docs/performance/phase-8-benchmarks.md`), update API docs, and close Phase 8.
 
 ---
@@ -327,4 +331,4 @@
 
 ## Next Recommended Task
 
-- **Phase 8 — Task 8.4**: Add frontend `fetchPopularEvents` API helper & unit tests (`apps/web/src/lib/events-api.ts`, `events-api.test.ts`) and surface a **Popular Events** showcase section on `/events` (`apps/web/src/app/events/page.tsx`).
+- **Phase 8 — Task 8.5**: Run reproducible before/after Redis cache (`MISS` vs `HIT`) and indexed PostgreSQL benchmarks, document results in `docs/performance/phase-8-benchmarks.md`, update API docs (`docs/api/venues-events.md`), run full verification, and close Phase 8.

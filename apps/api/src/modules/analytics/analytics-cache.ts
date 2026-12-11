@@ -3,11 +3,17 @@ import type {
   BookingTrendsResponseDto,
   CacheLookupStatus,
   EventPerformanceResponseDto,
+  PaginationMeta,
 } from '@eventx/shared-types';
 import type { RedisCacheService } from '../../infrastructure/cache';
 import { hashToken } from '../../shared/crypto';
 
 export const ANALYTICS_NAMESPACE_VERSION_KEY = 'analytics:version';
+
+export interface CachedEventPerformancePayload {
+  performance: EventPerformanceResponseDto;
+  meta: PaginationMeta;
+}
 
 export class AnalyticsCacheCoordinator {
   constructor(
@@ -54,17 +60,17 @@ export class AnalyticsCacheCoordinator {
 
   public async getEventPerformance(normalizedQuery: Record<string, unknown>): Promise<{
     key: string;
-    value: EventPerformanceResponseDto | null;
+    value: CachedEventPerformancePayload | null;
     cacheStatus: CacheLookupStatus;
   }> {
     const key = await this.buildKey('events', normalizedQuery);
-    const result = await this.cache.getJson<EventPerformanceResponseDto>(key);
+    const result = await this.cache.getJson<CachedEventPerformancePayload>(key);
     return { key, ...result };
   }
 
   public async setEventPerformance(
     key: string,
-    payload: EventPerformanceResponseDto,
+    payload: CachedEventPerformancePayload,
   ): Promise<void> {
     await this.cache.setJson(key, payload, this.ttlSeconds);
   }

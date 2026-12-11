@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 10 — Admin Dashboard and Analytics (In Progress)
-**Current Subtask**: Task 10.1 — Shared Analytics & Admin DTOs, Analytics DB Indexes & Cache Config (Completed)
+**Current Subtask**: Task 10.2 — Analytics Backend Module (/api/v1/analytics/*) (Completed)
 
 ---
 
@@ -312,6 +312,11 @@
   - Added analytics & admin query indexes to `prisma/schema.prisma` (`users`, `bookings`, `payments`, `audit_logs`) and applied Prisma migration `20261211091046_add_analytics_indexes`.
   - Added `ANALYTICS_CACHE_TTL_SECONDS` (`env.ts`, `.env.example`, `env.test.ts`) and created `AnalyticsCacheCoordinator` (`apps/api/src/modules/analytics/analytics-cache.ts`) with unit tests (`analytics-cache.test.ts`).
 
+- **[Phase 10 — Task 10.2]**
+  - Implemented `apps/api/src/modules/analytics/` (`analytics.types.ts`, `analytics.schema.ts`, `analytics.repository.ts`, `analytics.service.ts`, `analytics.controller.ts`, `analytics.routes.ts`) and wired `/api/v1/analytics` in `apps/api/src/app.ts` with `ADMIN`-only RBAC.
+  - Added index-backed PostgreSQL aggregation endpoints (`GET /overview`, `GET /trends`, `GET /events`) supporting `from`/`to` UTC date range and `eventId` filtering, integer minor-unit revenue math (`gross`, `refunded`, `net`), seat occupancy rates, and `X-Cache` Redis caching (`AnalyticsCacheCoordinator`).
+  - Added PostgreSQL + Redis integration tests in `apps/api/src/modules/analytics/analytics.test.ts` and verified full suite (`100/100` passing across `31` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -354,7 +359,6 @@
 
 ## Pending Tasks (Phase 10)
 
-- Task 10.2: Implement `analytics` backend module (`/api/v1/analytics/*`) and PostgreSQL aggregation tests.
 - Task 10.3: Implement `admin` backend module (`/api/v1/admin/*`) with audit-logged management actions and tests.
 - Task 10.4: Implement frontend Admin API clients and `/admin` dashboard UI.
 - Task 10.5: Add analytics architecture docs, run full verification, and close Phase 10.
@@ -378,4 +382,4 @@
 
 ## Next Recommended Task
 
-- **Phase 10 — Task 10.2 (`Analytics` Backend Module)**: Implement admin-only `/api/v1/analytics/overview`, `/api/v1/analytics/trends`, and `/api/v1/analytics/events` endpoints backed by index-supported SQL aggregations and `AnalyticsCacheCoordinator`.
+- **Phase 10 — Task 10.3 (`Admin` Backend Module)**: Implement `ADMIN`-only `/api/v1/admin/*` management & audit endpoints (user listing, activation/role updates with self-lockout guard + refresh token revocation, event oversight/moderation, booking listing, and `audit_logs` viewer) with transactional `AuditLog` entries and integration tests.

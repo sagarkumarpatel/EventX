@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 7 — Asynchronous Messaging and Notifications (In Progress)
-**Current Subtask**: Task 7.2 — Transactional Outbox Emission, RabbitMQ Topology & Relay Worker (Completed)
+**Current Subtask**: Task 7.3 — Notification Consumer Worker, Idempotent Email Dispatch & API (Completed)
 
 ---
 
@@ -238,6 +238,12 @@
   - Implemented `OutboxRepository` (`FOR UPDATE SKIP LOCKED` + 30s claim visibility lease, `markPublished`, `markRetryOrFailed` exponential backoff) and `OutboxRelayWorker` wired into `apps/api/src/server.ts`.
   - Added `apps/api/src/modules/notifications/outbox.test.ts` (live PostgreSQL + RabbitMQ topology/relay + offline backoff tests) and verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` (`75/75` passing across `21` files).
 
+- **[Phase 7 — Task 7.3]**
+  - Implemented `EmailSender` interface & structured `LogEmailSender`, notification Zod schemas, template renderer for all 5 domain events (`booking.confirmed`, `booking.expired`, `payment.succeeded`, `payment.failed`, `payment.refunded`), and `NonRetryableNotificationError`.
+  - Implemented `NotificationRepository` with PostgreSQL `INSERT ... ON CONFLICT (outbox_event_id) DO NOTHING` + `FOR UPDATE` row locking to guarantee at-most-once email delivery without aborted transaction states, plus `NotificationService` (`listNotifications`, `processDomainEvent`, `recordFailure`).
+  - Added dedicated AMQP consumer subscription support (`subscribeNotifications` with cancel-before-drain shutdown) in `apps/api/src/infrastructure/rabbitmq.ts`, `NotificationConsumerWorker` (manual ack, retry queue re-enqueue via `sendToRetryQueue`, and DLQ dead-lettering via `nack`), and authenticated `GET /api/v1/notifications` endpoint wired in `apps/api/src/app.ts` and `apps/api/src/server.ts`.
+  - Added `apps/api/src/modules/notifications/notification.test.ts` and expanded `apps/api/src/modules/notifications/outbox.test.ts` with live RabbitMQ E2E delivery, deduplication, retry recovery, and DLQ tests (`pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test` `79/79` passing across `22` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -268,7 +274,6 @@
 
 ## Pending Tasks (Phase 7)
 
-- **[Phase 7 — Task 7.3]** Implement `EmailSender`, idempotent `NotificationService`, `NotificationConsumerWorker` (manual ack, retry queue, DLQ), `GET /api/v1/notifications`, wire `server.ts`/`app.ts`, and add live RabbitMQ integration tests.
 - **[Phase 7 — Task 7.4]** Implement frontend Notifications inbox (`notifications-api.ts`, tests, `/notifications` page, navbar link).
 - **[Phase 7 — Task 7.5]** Add `docs/api/notifications.md` (with Dead-Letter recovery runbook) & `docs/diagrams/messaging-flow.md`, run full build/live checks, and close Phase 7.
 
@@ -291,4 +296,4 @@
 
 ## Next Recommended Task
 
-- **Phase 7 — Task 7.3**: Implement `EmailSender`, idempotent `NotificationService` (`UNIQUE (outbox_event_id)`), `NotificationConsumerWorker` (manual ack/nack, per-message TTL retry queue, DLQ escalation), `GET /api/v1/notifications`, wire `server.ts`/`app.ts`, and verify end-to-end async notification delivery.
+- **Phase 7 — Task 7.4**: Implement the frontend Notifications inbox (`apps/web/src/lib/notifications-api.ts`, unit tests, `/notifications` page with status filters and pagination, and navigation link in `apps/web/src/components/navbar.tsx`).

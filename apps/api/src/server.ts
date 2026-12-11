@@ -8,6 +8,10 @@ import { BookingExpiryWorker } from './modules/bookings/booking-expiry.worker';
 import { BookingRepository } from './modules/bookings/booking.repository';
 import { OutboxRelayWorker } from './modules/notifications/outbox-relay.worker';
 import { OutboxRepository } from './modules/notifications/outbox.repository';
+import { LogEmailSender } from './modules/notifications/log-email.sender';
+import { NotificationConsumerWorker } from './modules/notifications/notification-consumer.worker';
+import { NotificationRepository } from './modules/notifications/notification.repository';
+import { NotificationService } from './modules/notifications/notification.service';
 import { createLogger } from './shared/logger';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -50,10 +54,24 @@ function bootstrap(): void {
     logger,
   );
 
+  const notificationRepo = new NotificationRepository(prisma);
+  const emailSender = new LogEmailSender(logger);
+  const notificationService = new NotificationService(notificationRepo, emailSender, logger);
+  const notificationConsumerWorker = new NotificationConsumerWorker(
+    rabbitClient,
+    notificationService,
+    {
+      maxRetries: env.NOTIFICATION_MAX_RETRIES,
+      retryDelayMs: env.NOTIFICATION_RETRY_DELAY_MS,
+    },
+    logger,
+  );
+
   const server = app.listen(env.API_PORT, () => {
     logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, 'EventX API server started');
     bookingExpiryWorker.start();
     outboxRelayWorker.start();
+    void notificationConsumerWorker.start();
   });
 
   const shutdown = (signal: string): void => {
@@ -72,7 +90,11 @@ function bootstrap(): void {
       }
 
       try {
-        await Promise.allSettled([bookingExpiryWorker.stop(), outboxRelayWorker.stop()]);
+        await Promise.allSettled([
+          bookingExpiryWorker.stop(),
+          outboxRelayWorker.stop(),
+          notificationConsumerWorker.stop(),
+        ]);
         await Promise.allSettled([
           rabbitClient.close(),
           prisma.$disconnect(),

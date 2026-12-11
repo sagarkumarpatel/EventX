@@ -1,5 +1,10 @@
 import type { DependencyStatus } from '@eventx/shared-types';
-import amqplib, { type ChannelModel, type ConfirmChannel, type ConsumeMessage } from 'amqplib';
+import amqplib, {
+  type Channel,
+  type ChannelModel,
+  type ConfirmChannel,
+  type ConsumeMessage,
+} from 'amqplib';
 import type { Logger } from 'pino';
 
 export const EVENTX_EVENTS_EXCHANGE = 'eventx.events';
@@ -50,12 +55,25 @@ export interface OutboxPublisher {
   }): Promise<void>;
 }
 
+export interface NotificationsConsumerHandle {
+  cancel(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface NotificationConsumerBroker {
+  subscribeNotifications(
+    onMessage: (msg: ConsumeMessage, channel: Channel) => Promise<void>,
+    prefetchCount?: number,
+  ): Promise<NotificationsConsumerHandle>;
+  sendToRetryQueue(msg: ConsumeMessage, nextRetryCount: number, delayMs?: number): Promise<void>;
+}
+
 export interface RabbitMqClientConfig {
   url: string;
   retryDelayMs?: number;
 }
 
-export class RabbitMqClient implements OutboxPublisher {
+export class RabbitMqClient implements OutboxPublisher, NotificationConsumerBroker {
   private connection: ChannelModel | null = null;
   private channel: ConfirmChannel | null = null;
   private connectPromise: Promise<ConfirmChannel> | null = null;
@@ -222,6 +240,50 @@ export class RabbitMqClient implements OutboxPublisher {
         },
       );
     });
+  }
+
+  public async subscribeNotifications(
+    onMessage: (msg: ConsumeMessage, channel: Channel) => Promise<void>,
+    prefetchCount = 10,
+  ): Promise<NotificationsConsumerHandle> {
+    await this.ensureChannel();
+    if (!this.connection) {
+      throw new Error('RabbitMQ connection is unavailable');
+    }
+
+    const consumerChannel = await this.connection.createChannel();
+    consumerChannel.on('error', (err) => {
+      this.logger?.warn({ err }, 'RabbitMQ consumer channel error');
+    });
+
+    await consumerChannel.prefetch(Math.max(1, prefetchCount));
+    const { consumerTag } = await consumerChannel.consume(
+      NOTIFICATIONS_QUEUE,
+      (msg) => {
+        if (!msg) {
+          return;
+        }
+        void onMessage(msg, consumerChannel);
+      },
+      { noAck: false },
+    );
+
+    return {
+      cancel: async () => {
+        try {
+          await consumerChannel.cancel(consumerTag);
+        } catch {
+          // Ignore errors when channel/consumer already cancelled
+        }
+      },
+      close: async () => {
+        try {
+          await consumerChannel.close();
+        } catch {
+          // Ignore errors when consumer channel already closed
+        }
+      },
+    };
   }
 
   public async close(): Promise<void> {

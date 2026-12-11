@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { OutboxStatus } from '@eventx/shared-types';
+import { NotificationStatus, OutboxStatus } from '@eventx/shared-types';
 import dotenv from 'dotenv';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -15,6 +15,10 @@ import {
 import { createPrismaClient } from '../../infrastructure/prisma';
 import { BookingRepository } from '../bookings/booking.repository';
 import { BookingExpiryWorker } from '../bookings/booking-expiry.worker';
+import type { EmailMessage, EmailSender } from './email-sender.interface';
+import { NotificationConsumerWorker } from './notification-consumer.worker';
+import { NotificationRepository } from './notification.repository';
+import { NotificationService } from './notification.service';
 import { OutboxRelayWorker } from './outbox-relay.worker';
 import { OutboxRepository } from './outbox.repository';
 import { type PrismaClient, UserRole as PrismaUserRole } from '../../generated/prisma';
@@ -32,7 +36,22 @@ function resolveTestConfig() {
   };
 }
 
-describe('Transactional Outbox & RabbitMQ Topology (PostgreSQL + RabbitMQ)', () => {
+async function waitForCondition(
+  predicate: () => Promise<boolean>,
+  timeoutMs = 5_000,
+  intervalMs = 50,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await predicate()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  throw new Error(`Timed out after ${timeoutMs}ms waiting for async condition`);
+}
+
+describe.sequential('Transactional Outbox & RabbitMQ Topology (PostgreSQL + RabbitMQ)', () => {
   let prisma: PrismaClient;
   let rabbit: RabbitMqClient;
   const createdUserIds: string[] = [];
@@ -61,6 +80,7 @@ describe('Transactional Outbox & RabbitMQ Topology (PostgreSQL + RabbitMQ)', () 
     await rabbit.close();
 
     if (createdOutboxIds.length > 0) {
+      await prisma.notification.deleteMany({ where: { outboxEventId: { in: createdOutboxIds } } });
       await prisma.outboxEvent.deleteMany({ where: { id: { in: createdOutboxIds } } });
     }
     if (createdBookingIds.length > 0) {
@@ -258,5 +278,198 @@ describe('Transactional Outbox & RabbitMQ Topology (PostgreSQL + RabbitMQ)', () 
     const after2 = await prisma.outboxEvent.findUniqueOrThrow({ where: { id: row.id } });
     expect(after2.status).toBe(OutboxStatus.FAILED);
     expect(after2.retryCount).toBe(2);
+  });
+
+  it('delivers outbox messages end-to-end via RabbitMQ consumer, deduplicates replays, and recovers retries cleanly', async () => {
+    const ch = await rabbit.ensureChannel();
+    await ch.purgeQueue(NOTIFICATIONS_QUEUE);
+    await ch.purgeQueue(NOTIFICATIONS_RETRY_QUEUE);
+    await ch.purgeQueue(NOTIFICATIONS_DLQ);
+
+    const user = await prisma.user.create({
+      data: {
+        email: `e2e-notif-${crypto.randomUUID()}@eventx.test`,
+        passwordHash: 'hash',
+        fullName: 'E2E Listener',
+        role: PrismaUserRole.CUSTOMER,
+      },
+    });
+    createdUserIds.push(user.id);
+
+    const outboxSuccess = await prisma.outboxEvent.create({
+      data: {
+        aggregateType: 'BOOKING',
+        aggregateId: crypto.randomUUID(),
+        eventType: 'booking.confirmed',
+        routingKey: 'booking.confirmed',
+        payload: {
+          bookingId: crypto.randomUUID(),
+          userId: user.id,
+          totalMinor: 12000,
+          currency: 'USD',
+          seatCount: 2,
+          lateRecovered: false,
+        },
+        status: 'PENDING',
+      },
+    });
+
+    const outboxRetryRecover = await prisma.outboxEvent.create({
+      data: {
+        aggregateType: 'PAYMENT',
+        aggregateId: crypto.randomUUID(),
+        eventType: 'payment.succeeded',
+        routingKey: 'payment.succeeded',
+        payload: {
+          paymentId: crypto.randomUUID(),
+          bookingId: crypto.randomUUID(),
+          userId: user.id,
+          amountMinor: 12000,
+          currency: 'USD',
+        },
+        status: 'PENDING',
+      },
+    });
+    createdOutboxIds.push(outboxSuccess.id, outboxRetryRecover.id);
+
+    const attemptsByOutboxId = new Map<string, number>();
+    const deliveredMessages: EmailMessage[] = [];
+    const flakySender: EmailSender = {
+      send: async (msg) => {
+        const count = (attemptsByOutboxId.get(msg.outboxEventId) ?? 0) + 1;
+        attemptsByOutboxId.set(msg.outboxEventId, count);
+        if (msg.outboxEventId === outboxRetryRecover.id && count === 1) {
+          throw new Error('Transient SMTP 421 busy');
+        }
+        deliveredMessages.push(msg);
+      },
+    };
+
+    const notificationRepo = new NotificationRepository(prisma);
+    const notificationService = new NotificationService(notificationRepo, flakySender);
+    const consumerWorker = new NotificationConsumerWorker(rabbit, notificationService, {
+      maxRetries: 2,
+      retryDelayMs: 120,
+      prefetchCount: 5,
+    });
+
+    const outboxRepo = new OutboxRepository(prisma);
+    const relayWorker = new OutboxRelayWorker(outboxRepo, rabbit, { pollIntervalMs: 500 });
+
+    await consumerWorker.start();
+    try {
+      await relayWorker.runOnce();
+
+      await waitForCondition(async () => {
+        const rows = await prisma.notification.findMany({
+          where: { outboxEventId: { in: [outboxSuccess.id, outboxRetryRecover.id] } },
+        });
+        return rows.length === 2 && rows.every((r) => r.status === NotificationStatus.SENT);
+      }, 6_000);
+
+      // Publish duplicate copy of outboxSuccess directly to RabbitMQ -> consumer must deduplicate & ACK
+      await rabbit.publishOutboxEvent({
+        id: outboxSuccess.id,
+        eventType: 'booking.confirmed',
+        routingKey: 'booking.confirmed',
+        payload: outboxSuccess.payload,
+      });
+
+      await waitForCondition(async () => {
+        const queueState = await ch.checkQueue(NOTIFICATIONS_QUEUE);
+        return queueState.messageCount === 0;
+      }, 4_000);
+
+      const notifSuccess = await prisma.notification.findUniqueOrThrow({
+        where: { outboxEventId: outboxSuccess.id },
+      });
+      const notifRecovered = await prisma.notification.findUniqueOrThrow({
+        where: { outboxEventId: outboxRetryRecover.id },
+      });
+
+      expect(notifSuccess.status).toBe(NotificationStatus.SENT);
+      expect(notifSuccess.attemptCount).toBe(1);
+      expect(notifRecovered.status).toBe(NotificationStatus.SENT);
+      expect(notifRecovered.attemptCount).toBe(2);
+      expect(notifRecovered.errorMessage).toBeNull();
+      expect(deliveredMessages.filter((m) => m.outboxEventId === outboxSuccess.id)).toHaveLength(1);
+    } finally {
+      await consumerWorker.stop();
+    }
+  });
+
+  it('routes permanently failing notification messages to notifications.dlq and marks DB row FAILED', async () => {
+    const ch = await rabbit.ensureChannel();
+    await ch.purgeQueue(NOTIFICATIONS_QUEUE);
+    await ch.purgeQueue(NOTIFICATIONS_RETRY_QUEUE);
+    await ch.purgeQueue(NOTIFICATIONS_DLQ);
+
+    const user = await prisma.user.create({
+      data: {
+        email: `dlq-notif-${crypto.randomUUID()}@eventx.test`,
+        passwordHash: 'hash',
+        fullName: 'DLQ User',
+        role: PrismaUserRole.CUSTOMER,
+      },
+    });
+    createdUserIds.push(user.id);
+
+    const failingOutboxId = crypto.randomUUID();
+    createdOutboxIds.push(failingOutboxId);
+
+    const alwaysFailingSender: EmailSender = {
+      send: async () => {
+        throw new Error('Permanent SMTP 550 mailbox unavailable');
+      },
+    };
+
+    const notificationRepo = new NotificationRepository(prisma);
+    const notificationService = new NotificationService(notificationRepo, alwaysFailingSender);
+    const consumerWorker = new NotificationConsumerWorker(rabbit, notificationService, {
+      maxRetries: 1,
+      retryDelayMs: 100,
+      prefetchCount: 5,
+    });
+
+    await consumerWorker.start();
+    try {
+      await rabbit.publishOutboxEvent({
+        id: failingOutboxId,
+        eventType: 'payment.failed',
+        routingKey: 'payment.failed',
+        payload: {
+          paymentId: crypto.randomUUID(),
+          bookingId: crypto.randomUUID(),
+          userId: user.id,
+          amountMinor: 2500,
+          currency: 'USD',
+          reason: 'Card declined',
+        },
+      });
+
+      await waitForCondition(async () => {
+        const row = await prisma.notification.findUnique({
+          where: { outboxEventId: failingOutboxId },
+        });
+        const dlqState = await ch.checkQueue(NOTIFICATIONS_DLQ);
+        return row?.status === NotificationStatus.FAILED && dlqState.messageCount >= 1;
+      }, 6_000);
+
+      const failedRow = await prisma.notification.findUniqueOrThrow({
+        where: { outboxEventId: failingOutboxId },
+      });
+      expect(failedRow.status).toBe(NotificationStatus.FAILED);
+      expect(failedRow.attemptCount).toBe(2);
+      expect(failedRow.errorMessage).toMatch(/SMTP 550/);
+
+      const dlqMsg = await ch.get(NOTIFICATIONS_DLQ, { noAck: true });
+      expect(dlqMsg).not.toBe(false);
+      if (dlqMsg) {
+        const parsed = JSON.parse(dlqMsg.content.toString('utf8')) as { id: string };
+        expect(parsed.id).toBe(failingOutboxId);
+      }
+    } finally {
+      await consumerWorker.stop();
+    }
   });
 });

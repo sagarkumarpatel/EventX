@@ -33,6 +33,11 @@ import { InventoryController } from './modules/inventory/inventory.controller';
 import { InventoryRepository } from './modules/inventory/inventory.repository';
 import { createInventoryRouter } from './modules/inventory/inventory.routes';
 import { InventoryService } from './modules/inventory/inventory.service';
+import { LogEmailSender } from './modules/notifications/log-email.sender';
+import { NotificationController } from './modules/notifications/notification.controller';
+import { NotificationRepository } from './modules/notifications/notification.repository';
+import { createNotificationsRouter } from './modules/notifications/notification.routes';
+import { NotificationService } from './modules/notifications/notification.service';
 import type { PaymentProviderAdapter } from './modules/payments/payment-provider.interface';
 import { PaymentController } from './modules/payments/payment.controller';
 import { PaymentRepository } from './modules/payments/payment.repository';
@@ -179,6 +184,15 @@ export function createApp(options: CreateAppOptions): Express {
     const paymentController = new PaymentController(paymentService);
     app.use('/api/v1/payments', createPaymentsRouter(paymentController, authenticate));
     app.use('/api/v1/webhooks', createPaymentWebhookRouter(paymentController));
+
+    const notificationRepo = new NotificationRepository(prisma);
+    const emailSender = new LogEmailSender(logger);
+    const notificationService = new NotificationService(notificationRepo, emailSender, logger);
+    const notificationController = new NotificationController(notificationService);
+    app.use(
+      '/api/v1/notifications',
+      createNotificationsRouter(notificationController, authenticate),
+    );
   }
 
   app.use(notFoundHandler);

@@ -1,6 +1,6 @@
 'use client';
 
-import { BookingStatus } from '@eventx/shared-types';
+import { BookingStatus, PaymentStatus } from '@eventx/shared-types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -10,10 +10,21 @@ import {
   cancelBooking,
   fetchBookingById,
   formatCountdownSeconds,
+  generateIdempotencyKey,
   getBookingStatusBadgeClass,
   getRemainingHoldSeconds,
 } from '@/lib/bookings-api';
 import { formatMinorCurrency } from '@/lib/inventory-api';
+import {
+  createPaymentOrder,
+  fetchMyPayments,
+  findLatestAttemptForBooking,
+  getPaymentStatusBadgeClass,
+  refundFormSchema,
+  refundPayment,
+  simulateSandboxPayment,
+  verifyPaymentStatus,
+} from '@/lib/payments-api';
 import { useAuth } from '@/providers/auth-provider';
 
 export default function BookingDetailsPage() {
@@ -25,6 +36,10 @@ export default function BookingDetailsPage() {
 
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [paymentAttemptKey, setPaymentAttemptKey] = useState<string>(() =>
+    generateIdempotencyKey(),
+  );
+  const [refundReason, setRefundReason] = useState<string>('');
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -35,6 +50,12 @@ export default function BookingDetailsPage() {
   const bookingQuery = useQuery({
     queryKey: ['booking', bookingId],
     queryFn: () => fetchBookingById(bookingId),
+    enabled: isAuthenticated && bookingId.length > 0,
+  });
+
+  const paymentsQuery = useQuery({
+    queryKey: ['booking-payments', bookingId],
+    queryFn: () => fetchMyPayments({ bookingId, limit: 20 }),
     enabled: isAuthenticated && bookingId.length > 0,
   });
 
@@ -77,12 +98,113 @@ export default function BookingDetailsPage() {
       });
       void queryClient.invalidateQueries({ queryKey: ['booking', bookingId] });
       void queryClient.invalidateQueries({ queryKey: ['my-bookings'] });
+      void queryClient.invalidateQueries({ queryKey: ['booking-payments', bookingId] });
       void queryClient.invalidateQueries({ queryKey: ['event-seats', cancelled.eventId] });
     },
     onError: (err) => {
       setFeedback({
         type: 'err',
         text: err instanceof ApiClientError ? err.message : 'Unable to cancel reservation.',
+      });
+    },
+  });
+
+  const createOrderMutation = useMutation({
+    mutationFn: () => createPaymentOrder(bookingId, paymentAttemptKey),
+    onSuccess: (created) => {
+      setPaymentAttemptKey(generateIdempotencyKey());
+      setFeedback({
+        type: 'ok',
+        text: `Payment order ${created.providerOrderId} initiated (Attempt #${created.attemptNumber}). Complete sandbox authorization below.`,
+      });
+      void queryClient.invalidateQueries({ queryKey: ['booking-payments', bookingId] });
+      void queryClient.invalidateQueries({ queryKey: ['my-payments'] });
+    },
+    onError: (err) => {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiClientError ? err.message : 'Failed to initiate payment order.',
+      });
+      void queryClient.invalidateQueries({ queryKey: ['booking', bookingId] });
+      void queryClient.invalidateQueries({ queryKey: ['booking-payments', bookingId] });
+    },
+  });
+
+  const sandboxPayMutation = useMutation({
+    mutationFn: ({
+      paymentId,
+      outcome,
+      failureReason,
+    }: {
+      paymentId: string;
+      outcome: 'SUCCEEDED' | 'FAILED';
+      failureReason?: string;
+    }) => simulateSandboxPayment(paymentId, outcome, failureReason),
+    onSuccess: (result) => {
+      setFeedback({
+        type: result.outcome === 'FAILED' ? 'err' : 'ok',
+        text:
+          result.outcome === 'CONFIRMED' || result.outcome === 'LATE_PAYMENT_RECOVERED'
+            ? 'Signed webhook verified! Payment succeeded and seats are confirmed as BOOKED.'
+            : result.outcome === 'LATE_PAYMENT_AUTO_REFUNDED'
+              ? 'Hold expired and seats were taken — payment was automatically refunded.'
+              : 'Payment declined by sandbox gateway. Your seats remain held until expiry so you can retry.',
+      });
+      void queryClient.invalidateQueries({ queryKey: ['booking', bookingId] });
+      void queryClient.invalidateQueries({ queryKey: ['booking-payments', bookingId] });
+      void queryClient.invalidateQueries({ queryKey: ['my-bookings'] });
+      void queryClient.invalidateQueries({ queryKey: ['my-payments'] });
+      if (booking?.eventId) {
+        void queryClient.invalidateQueries({ queryKey: ['event-seats', booking.eventId] });
+      }
+    },
+    onError: (err) => {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiClientError ? err.message : 'Webhook simulation failed.',
+      });
+    },
+  });
+
+  const verifyMutation = useMutation({
+    mutationFn: (paymentId: string) => verifyPaymentStatus(paymentId),
+    onSuccess: (res) => {
+      setFeedback({
+        type: 'ok',
+        text: `Gateway status verified: ${res.providerStatus}${res.synchronized ? ' (synchronized)' : ''}.`,
+      });
+      void queryClient.invalidateQueries({ queryKey: ['booking', bookingId] });
+      void queryClient.invalidateQueries({ queryKey: ['booking-payments', bookingId] });
+    },
+    onError: (err) => {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiClientError ? err.message : 'Verification failed.',
+      });
+    },
+  });
+
+  const refundMutation = useMutation({
+    mutationFn: ({ paymentId, reason }: { paymentId: string; reason: string }) =>
+      refundPayment(paymentId, reason),
+    onSuccess: () => {
+      setRefundReason('');
+      setFeedback({
+        type: 'ok',
+        text: 'Payment refunded and seats returned to available inventory.',
+      });
+      void queryClient.invalidateQueries({ queryKey: ['booking', bookingId] });
+      void queryClient.invalidateQueries({ queryKey: ['booking-payments', bookingId] });
+      void queryClient.invalidateQueries({ queryKey: ['my-bookings'] });
+      void queryClient.invalidateQueries({ queryKey: ['my-payments'] });
+      if (booking?.eventId) {
+        void queryClient.invalidateQueries({ queryKey: ['event-seats', booking.eventId] });
+      }
+    },
+    onError: (err) => {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiClientError ? err.message : 'Unable to process refund.',
       });
     },
   });
@@ -122,6 +244,15 @@ export default function BookingDetailsPage() {
 
   const isPending = booking.status === BookingStatus.PENDING_PAYMENT;
   const countdownText = remainingSeconds !== null ? formatCountdownSeconds(remainingSeconds) : null;
+  const paymentAttempts = paymentsQuery.data?.payments ?? [];
+  const latestPayment = findLatestAttemptForBooking(paymentAttempts);
+  const activePayment =
+    latestPayment &&
+    (latestPayment.status === PaymentStatus.PENDING ||
+      latestPayment.status === PaymentStatus.PROCESSING)
+      ? latestPayment
+      : null;
+  const settledPayment = paymentAttempts.find((p) => p.status === PaymentStatus.SUCCEEDED) ?? null;
 
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-6 py-10">
@@ -213,31 +344,147 @@ export default function BookingDetailsPage() {
         </section>
 
         {isPending && (
-          <div className="space-y-4 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4">
+          <div className="space-y-4 rounded-xl border border-indigo-200 bg-indigo-50/70 p-5">
             <div className="text-sm text-indigo-950">
-              <strong>Seats Held Temporarily:</strong> Your selected seats are locked under your
-              account until <strong>{new Date(booking.expiresAt).toLocaleTimeString()}</strong>.
-              Sandbox payment processing will attach here in <strong>Phase 6</strong>.
+              <strong>Seats Held Temporarily:</strong> Reserved until{' '}
+              <strong>{new Date(booking.expiresAt).toLocaleTimeString()}</strong>. Completion relies
+              strictly on signed gateway webhook verification—never browser redirects.
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                disabled
-                className="cursor-not-allowed rounded-lg bg-indigo-400 px-4 py-2 text-xs font-semibold text-white"
-              >
-                Complete Payment (Phase 6)
-              </button>
+            {latestPayment?.status === PaymentStatus.FAILED && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                Attempt #{latestPayment.attemptNumber} failed:{' '}
+                {latestPayment.failureReason ?? 'Payment declined'}. You can retry safely below.
+              </div>
+            )}
 
-              <button
-                type="button"
-                disabled={cancelMutation.isPending}
-                onClick={() => cancelMutation.mutate()}
-                className="rounded-lg border border-rose-300 bg-white px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-60"
-              >
-                {cancelMutation.isPending ? 'Cancelling...' : 'Cancel reservation & release seats'}
-              </button>
+            {activePayment ? (
+              <div className="space-y-3 rounded-lg border border-indigo-200 bg-white p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-slate-900">
+                    Sandbox Gateway Checkout · Attempt #{activePayment.attemptNumber}
+                  </span>
+                  <span className="font-mono text-slate-500">{activePayment.providerOrderId}</span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={sandboxPayMutation.isPending}
+                    onClick={() =>
+                      sandboxPayMutation.mutate({
+                        paymentId: activePayment.id,
+                        outcome: 'SUCCEEDED',
+                      })
+                    }
+                    className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    {sandboxPayMutation.isPending
+                      ? 'Processing webhook...'
+                      : `Complete Sandbox Payment (${formatMinorCurrency(booking.totalMinor, booking.currency)})`}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={sandboxPayMutation.isPending}
+                    onClick={() =>
+                      sandboxPayMutation.mutate({
+                        paymentId: activePayment.id,
+                        outcome: 'FAILED',
+                        failureReason: 'Simulated card decline',
+                      })
+                    }
+                    className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                  >
+                    Simulate Card Decline
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={verifyMutation.isPending}
+                    onClick={() => verifyMutation.mutate(activePayment.id)}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    {verifyMutation.isPending ? 'Verifying...' : 'Verify with gateway'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={createOrderMutation.isPending || remainingSeconds === 0}
+                  onClick={() => createOrderMutation.mutate()}
+                  className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  {createOrderMutation.isPending
+                    ? 'Creating payment order...'
+                    : latestPayment?.status === PaymentStatus.FAILED
+                      ? `Retry Payment (${formatMinorCurrency(booking.totalMinor, booking.currency)})`
+                      : `Proceed to Pay (${formatMinorCurrency(booking.totalMinor, booking.currency)})`}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={cancelMutation.isPending}
+                  onClick={() => cancelMutation.mutate()}
+                  className="rounded-lg border border-rose-300 bg-white px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-60"
+                >
+                  {cancelMutation.isPending
+                    ? 'Cancelling...'
+                    : 'Cancel reservation & release seats'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {booking.status === BookingStatus.CONFIRMED && (
+          <div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50 p-5">
+            <div className="text-sm text-emerald-950">
+              <strong>Booking Confirmed!</strong> Confirmed on{' '}
+              {booking.confirmedAt ? new Date(booking.confirmedAt).toLocaleString() : 'N/A'}. Your
+              seats are locked as <strong>BOOKED</strong>.
             </div>
+
+            {settledPayment && (
+              <div className="space-y-2 rounded-lg border border-emerald-200 bg-white p-4">
+                <div className="text-xs font-semibold text-slate-800">
+                  Request Auditable Refund (
+                  {formatMinorCurrency(settledPayment.amountMinor, settledPayment.currency)})
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Reason for refund (min 3 characters)"
+                    value={refundReason}
+                    onChange={(e) => setRefundReason(e.target.value)}
+                    className="min-w-[240px] flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={refundMutation.isPending}
+                    onClick={() => {
+                      const parsed = refundFormSchema.safeParse({ reason: refundReason });
+                      if (!parsed.success) {
+                        setFeedback({
+                          type: 'err',
+                          text: parsed.error.issues[0]?.message ?? 'Invalid refund reason.',
+                        });
+                        return;
+                      }
+                      refundMutation.mutate({
+                        paymentId: settledPayment.id,
+                        reason: parsed.data.reason,
+                      });
+                    }}
+                    className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-60"
+                  >
+                    {refundMutation.isPending ? 'Processing refund...' : 'Refund & release seats'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -266,6 +513,37 @@ export default function BookingDetailsPage() {
               </Link>
             )}
           </div>
+        )}
+
+        {paymentAttempts.length > 0 && (
+          <section className="space-y-2 border-t border-slate-100 pt-5">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Payment Attempts ({paymentAttempts.length})
+            </h2>
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              {paymentAttempts.map((attempt) => (
+                <div
+                  key={attempt.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-slate-800">
+                      Attempt #{attempt.attemptNumber}
+                    </span>
+                    <span
+                      className={`rounded-full border px-2 py-0.5 font-semibold ${getPaymentStatusBadgeClass(attempt.status)}`}
+                    >
+                      {attempt.status}
+                    </span>
+                    <span className="font-mono text-slate-500">{attempt.providerOrderId}</span>
+                  </div>
+                  <span className="font-semibold text-slate-900">
+                    {formatMinorCurrency(attempt.amountMinor, attempt.currency)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
       </article>
     </main>

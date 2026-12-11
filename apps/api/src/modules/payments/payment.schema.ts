@@ -29,6 +29,12 @@ export const refundPaymentSchema = z.object({
   reason: z.string().trim().min(3, 'Refund reason must be at least 3 characters').max(500),
 });
 
+export const sandboxCompletePaymentSchema = z.object({
+  outcome: z.enum(['SUCCEEDED', 'FAILED']),
+  failureReason: z.string().trim().max(500).optional(),
+});
+
 export type CreatePaymentOrderInput = z.infer<typeof createPaymentOrderSchema>;
 export type ListPaymentsQuery = z.infer<typeof listPaymentsQuerySchema>;
 export type RefundPaymentInput = z.infer<typeof refundPaymentSchema>;
+export type SandboxCompletePaymentInput = z.infer<typeof sandboxCompletePaymentSchema>;

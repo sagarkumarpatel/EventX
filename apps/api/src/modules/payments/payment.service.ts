@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   PaymentStatus,
   UserRole,
@@ -7,7 +8,7 @@ import {
 } from '@eventx/shared-types';
 import type { Logger } from 'pino';
 import { hashToken } from '../../shared/crypto';
-import { ForbiddenError, NotFoundError } from '../../shared/errors';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../../shared/errors';
 import type { AuthenticatedUser } from '../../types/express';
 import type { RedisHoldTracker } from '../bookings/booking.types';
 import type {
@@ -15,12 +16,17 @@ import type {
   PaymentProviderAdapter,
 } from './payment-provider.interface';
 import type { PaymentRepository } from './payment.repository';
-import type { CreatePaymentOrderInput, ListPaymentsQuery } from './payment.schema';
+import type {
+  CreatePaymentOrderInput,
+  ListPaymentsQuery,
+  SandboxCompletePaymentInput,
+} from './payment.schema';
 import {
   toPaymentDto,
   type CreatePaymentOrderResult,
   type PaymentVerificationResponse,
 } from './payment.types';
+import { SandboxPaymentProvider } from './sandbox-payment.provider';
 
 const HOLD_KEY_PREFIX = 'hold:booking:';
 
@@ -30,6 +36,7 @@ export class PaymentService {
     private readonly provider: PaymentProviderAdapter,
     private readonly logger?: Logger,
     private readonly redis?: RedisHoldTracker,
+    private readonly options: { allowSandboxSimulation?: boolean } = {},
   ) {}
 
   private async clearHoldFromRedis(bookingId: string): Promise<void> {
@@ -310,5 +317,48 @@ export class PaymentService {
 
     await this.clearHoldFromRedis(prepared.bookingId);
     return toPaymentDto(updated);
+  }
+
+  public async simulateSandboxCompletion(
+    actor: AuthenticatedUser,
+    paymentId: string,
+    input: SandboxCompletePaymentInput,
+  ): Promise<WebhookProcessingResultDto> {
+    if (
+      !this.options.allowSandboxSimulation ||
+      !(this.provider instanceof SandboxPaymentProvider)
+    ) {
+      throw new ForbiddenError('Sandbox payment simulation is disabled');
+    }
+
+    const payment = await this.paymentRepo.findById(paymentId);
+    if (!payment) {
+      throw new NotFoundError('Payment not found');
+    }
+
+    if (actor.role !== UserRole.ADMIN && payment.userId !== actor.id) {
+      throw new ForbiddenError('You do not have permission to simulate this payment');
+    }
+
+    const dto = toPaymentDto(payment);
+    if (dto.status !== PaymentStatus.PENDING && dto.status !== PaymentStatus.PROCESSING) {
+      throw new BadRequestError(`Payment is already settled with status ${dto.status}`);
+    }
+
+    const rawJson = JSON.stringify({
+      providerEventId: `sb_evt_${crypto.randomUUID()}`,
+      eventType: input.outcome === 'SUCCEEDED' ? 'payment.succeeded' : 'payment.failed',
+      providerOrderId: payment.providerOrderId,
+      providerPaymentId: payment.providerPaymentId ?? `sb_pay_${crypto.randomUUID()}`,
+      amountMinor: payment.amountMinor,
+      currency: payment.currency,
+      ...(input.outcome === 'FAILED'
+        ? { failureReason: input.failureReason ?? 'Simulated card decline in sandbox' }
+        : {}),
+    });
+
+    const rawBuffer = Buffer.from(rawJson, 'utf8');
+    const signature = this.provider.signWebhookPayload(rawBuffer);
+    return this.handleWebhook(rawBuffer, signature);
   }
 }

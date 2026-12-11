@@ -7,6 +7,7 @@ import {
   paymentIdParamSchema,
   paymentIdempotencyKeySchema,
   refundPaymentSchema,
+  sandboxCompletePaymentSchema,
 } from './payment.schema';
 import type { PaymentService } from './payment.service';
 
@@ -104,6 +105,25 @@ export class PaymentController {
 
       const signature = req.header('x-payment-signature');
       const result = await this.paymentService.handleWebhook(rawBody, signature);
+      sendSuccess(res, result, 200);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public sandboxComplete = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+
+      const { id } = paymentIdParamSchema.parse(req.params);
+      const input = sandboxCompletePaymentSchema.parse(req.body);
+      const result = await this.paymentService.simulateSandboxCompletion(req.user, id, input);
       sendSuccess(res, result, 200);
     } catch (error) {
       next(error);

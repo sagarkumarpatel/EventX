@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 6 — Payment Integration (In Progress)
-**Current Subtask**: Task 6.3 — Raw-Body Webhooks, Atomic Confirmation, Late Recovery & Refunds (Completed)
+**Current Subtask**: Task 6.4 — Frontend Checkout Payment UI, Sandbox Simulator & Payment History (Completed)
 
 ---
 
@@ -213,6 +213,13 @@
   - Implemented auditable manual refunds (`POST /api/v1/payments/:id/refund`) releasing `BOOKED -> AVAILABLE` seats cleanly with double-refund rejection (`409`).
   - Expanded `payment.test.ts` (`7` PostgreSQL tests total; `69/69` workspace tests passing across `19` files).
 
+- **[Phase 6 — Task 6.4]**
+  - Added server-signed non-production sandbox completion endpoint (`POST /api/v1/payments/:id/sandbox-complete`) so browser checkout triggers real HMAC-SHA256 webhooks without exposing `PAYMENT_WEBHOOK_SECRET` to the client.
+  - Created `apps/web/src/lib/payments-api.ts` + `apps/web/src/lib/payments-api.test.ts` (`3` unit tests for query builder, attempt ordering, status badges, and refund schema).
+  - Updated `/bookings/[id]` (`apps/web/src/app/bookings/[id]/page.tsx`) with live payment order initiation (`Idempotency-Key`), Sandbox authorization/decline controls, server-side `/verify` sync, retry flow, and auditable self-refunds on `CONFIRMED` bookings.
+  - Created `/payments` (`apps/web/src/app/payments/page.tsx`) payment history page with status filter & pagination, plus **Payments** link in `apps/web/src/components/navbar.tsx`.
+  - Verified `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm --filter @eventx/web build` (`11/11` routes built), and `pnpm test` (`73/73` passing across `20` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -239,7 +246,6 @@
 
 ## Pending Tasks (Phase 6)
 
-- **[Phase 6 — Task 6.4]** Implement frontend payment checkout flow on `/bookings/[id]`, Sandbox payment simulator, and `/payments` history page.
 - **[Phase 6 — Task 6.5]** Add `docs/api/payments.md`, `docs/diagrams/payment-flow.md`, live build/smoke verification, and close Phase 6.
 
 ---
@@ -261,4 +267,4 @@
 
 ## Next Recommended Task
 
-- **Phase 6 — Task 6.4**: Implement the frontend Checkout Payment flow on `/bookings/[id]` (server-created payment order, Sandbox gateway confirmation/failure simulation triggering real HMAC-signed webhook callbacks, retry flow, and refund trigger) plus `/payments` customer payment history page and Vitest helper unit tests.
+- **Phase 6 — Task 6.5**: Document Payments, Webhooks & Late-Recovery policy in `docs/api/payments.md`, add Payment + Late-Recovery Mermaid sequence diagrams in `docs/diagrams/payment-flow.md`, run full workspace build/live verification, and close Phase 6.

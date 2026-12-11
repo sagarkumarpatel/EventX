@@ -12,6 +12,7 @@ export function createPaymentsRouter(
   router.get('/:id', authenticate, controller.getById);
   router.get('/:id/verify', authenticate, controller.verify);
   router.post('/:id/refund', authenticate, controller.refund);
+  router.post('/:id/sandbox-complete', authenticate, controller.sandboxComplete);
 
   return router;
 }

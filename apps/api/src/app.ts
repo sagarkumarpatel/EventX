@@ -173,7 +173,9 @@ export function createApp(options: CreateAppOptions): Express {
         toleranceSeconds: env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS,
       });
     const paymentRepo = new PaymentRepository(prisma);
-    const paymentService = new PaymentService(paymentRepo, paymentProvider, logger, redis);
+    const paymentService = new PaymentService(paymentRepo, paymentProvider, logger, redis, {
+      allowSandboxSimulation: !isProduction && paymentProvider.providerName === 'sandbox',
+    });
     const paymentController = new PaymentController(paymentService);
     app.use('/api/v1/payments', createPaymentsRouter(paymentController, authenticate));
     app.use('/api/v1/webhooks', createPaymentWebhookRouter(paymentController));

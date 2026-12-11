@@ -709,4 +709,39 @@ describe('Payments module & Sandbox Provider integration (PostgreSQL)', () => {
       .send({ reason: 'Duplicate refund attempt' });
     expect(dupRefundRes.status).toBe(409);
   });
+
+  it('triggers server-signed sandbox completion in non-production and blocks it in production mode', async () => {
+    const { app, customer, seat1Id, booking1Id } = await setupPendingBooking();
+
+    const orderRes = await request(app)
+      .post('/api/v1/payments/orders')
+      .set('Authorization', `Bearer ${customer.token}`)
+      .set('Idempotency-Key', `sb-sim-${crypto.randomUUID()}`)
+      .send({ bookingId: booking1Id });
+    const paymentId = orderRes.body.data.id as string;
+    createdPaymentIds.push(paymentId);
+
+    // Production app blocks sandbox-complete endpoint cleanly (403)
+    const prodApp = createApp({ env: { ...testEnv, NODE_ENV: 'production' }, prisma });
+    const blockedProdRes = await request(prodApp)
+      .post(`/api/v1/payments/${paymentId}/sandbox-complete`)
+      .set('Authorization', `Bearer ${customer.token}`)
+      .send({ outcome: 'SUCCEEDED' });
+    expect(blockedProdRes.status).toBe(403);
+
+    // Non-production test app completes booking cleanly via real signed webhook flow
+    const simRes = await request(app)
+      .post(`/api/v1/payments/${paymentId}/sandbox-complete`)
+      .set('Authorization', `Bearer ${customer.token}`)
+      .send({ outcome: 'SUCCEEDED' });
+
+    expect(simRes.status).toBe(200);
+    expect(simRes.body.data.outcome).toBe('CONFIRMED');
+    if (typeof simRes.body.data.providerEventId === 'string') {
+      createdProviderEventIds.push(simRes.body.data.providerEventId as string);
+    }
+
+    const seatAfter = await prisma.eventSeat.findUniqueOrThrow({ where: { id: seat1Id } });
+    expect(seatAfter.status).toBe(SeatStatus.BOOKED);
+  });
 });

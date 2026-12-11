@@ -28,9 +28,14 @@ export function Navbar() {
               Events
             </Link>
             {isAuthenticated && (
-              <Link href="/bookings" className="transition hover:text-slate-900">
-                My Bookings
-              </Link>
+              <>
+                <Link href="/bookings" className="transition hover:text-slate-900">
+                  My Bookings
+                </Link>
+                <Link href="/payments" className="transition hover:text-slate-900">
+                  Payments
+                </Link>
+              </>
             )}
             {canOrganize && (
               <Link href="/organizer" className="transition hover:text-slate-900">

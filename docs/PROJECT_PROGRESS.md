@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 11 — Testing and Reliability (In Progress)
-**Current Subtask**: Task 11.2 — Frontend React Component Tests (Completed)
+**Current Subtask**: Task 11.3 — Playwright End-to-End Browser Tests (Completed)
 
 ---
 
@@ -339,6 +339,10 @@
   - Configured React Testing Library (`@testing-library/react`, `@testing-library/jest-dom`, `jsdom`) and `esbuild: { jsx: 'automatic' }` inside `apps/web/vitest.config.ts` and `apps/web/src/test-setup.ts`.
   - Added React component tests (`navbar.test.tsx`, `event-card.test.tsx`, `seat-availability-grid.test.tsx`, `analytics-overview-section.test.tsx`) verifying role-based navigation links, seat map selection/subtotal/disabled guards, and admin KPI/table rendering (`30/30` web tests passing across `12` files).
 
+- **[Phase 11 — Task 11.3]**
+  - Installed `@playwright/test` + Chromium and configured `playwright.config.ts` + root `test:e2e` script launching live production `api` (`:4000`) and `web` (`:3000`) servers.
+  - Added `tests/e2e/booking-and-admin.spec.ts` verifying full browser user journeys end-to-end: `/events` search -> customer `/register` -> 2-seat `$60.00` hold on `/events/[slug]` -> `/bookings/[id]` checkout & signed sandbox webhook settlement -> `/bookings` & `/payments` verification -> `/admin` event analytics & user lookup (`1/1` Playwright Chromium spec passed in `16.0s`).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -385,7 +389,6 @@
 
 ## Pending Tasks (Phase 11)
 
-- Task 11.3: Configure Playwright and add end-to-end browser tests (`tests/e2e/`).
 - Task 11.4: Implement and execute `k6` load & concurrency benchmarks (`tests/load/`).
 - Task 11.5: Write Phase 11 reliability & benchmark report and close Phase 11.
 
@@ -408,4 +411,4 @@
 
 ## Next Recommended Task
 
-- **Phase 11 — Task 11.3 (Playwright End-to-End Browser Tests)**: Install `@playwright/test`, configure `playwright.config.ts`, and implement end-to-end browser specs (`tests/e2e/`) covering event discovery, customer registration, seat hold + sandbox payment confirmation, and `/admin` dashboard verification.
+- **Phase 11 — Task 11.4 (k6 Load & High-Concurrency Benchmarks)**: Add `tests/load/` scripts (`browse-events.js`, `seat-contention.js`, `mixed-checkout-scale.js`) and run live load benchmarks via Docker `grafana/k6` against single-instance and Nginx multi-instance (`docker-compose.scale.yml`) stacks to measure RPS, avg/p95/p99 latency, error rate, cache hit ratio, DB query latency, and outbox processing delay.

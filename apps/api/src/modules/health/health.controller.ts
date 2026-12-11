@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { RedisCacheService } from '../../infrastructure/cache';
+import type { CircuitBreaker } from '../../shared/resilience';
 import { sendSuccess } from '../../shared/response';
 import type { HealthService } from './health.service';
 
@@ -7,6 +8,7 @@ export class HealthController {
   constructor(
     private readonly healthService: HealthService,
     private readonly cacheService?: RedisCacheService,
+    private readonly circuitBreakers: CircuitBreaker[] = [],
   ) {}
 
   public liveness = (_req: Request, res: Response): void => {
@@ -34,5 +36,15 @@ export class HealthController {
       hitRate: 0,
     };
     sendSuccess(res, stats, 200);
+  };
+
+  public resilience = (_req: Request, res: Response): void => {
+    sendSuccess(
+      res,
+      {
+        circuitBreakers: this.circuitBreakers.map((breaker) => breaker.getSnapshot()),
+      },
+      200,
+    );
   };
 }

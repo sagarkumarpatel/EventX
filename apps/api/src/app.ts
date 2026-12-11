@@ -52,6 +52,7 @@ import {
   createPaymentWebhookRouter,
 } from './modules/payments/payment.routes';
 import { PaymentService } from './modules/payments/payment.service';
+import { ResilientPaymentProvider } from './modules/payments/resilient-payment.provider';
 import { SandboxPaymentProvider } from './modules/payments/sandbox-payment.provider';
 import { UsersController } from './modules/users/users.controller';
 import { UsersRepository } from './modules/users/users.repository';
@@ -62,6 +63,7 @@ import { VenueRepository } from './modules/venues/venue.repository';
 import { createVenuesRouter } from './modules/venues/venue.routes';
 import { VenueService } from './modules/venues/venue.service';
 import { createLogger } from './shared/logger';
+import type { CircuitBreaker } from './shared/resilience';
 
 export interface CreateAppOptions {
   env: AppEnv;
@@ -135,7 +137,13 @@ export function createApp(options: CreateAppOptions): Express {
     popularTtlSeconds: env.POPULAR_EVENTS_CACHE_TTL_SECONDS,
   });
 
-  const healthRouter = createHealthRouter(readinessProbes, cacheService, env.INSTANCE_ID);
+  const circuitBreakers: CircuitBreaker[] = [];
+  const healthRouter = createHealthRouter(
+    readinessProbes,
+    cacheService,
+    env.INSTANCE_ID,
+    circuitBreakers,
+  );
   app.use('/', healthRouter);
   app.use('/api/v1', healthRouter);
 
@@ -208,12 +216,23 @@ export function createApp(options: CreateAppOptions): Express {
       createBookingsRouter(bookingController, authenticate),
     );
 
-    const paymentProvider =
+    const rawPaymentProvider =
       options.paymentProvider ??
       new SandboxPaymentProvider({
         webhookSecret: env.PAYMENT_WEBHOOK_SECRET,
         toleranceSeconds: env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS,
       });
+    const paymentProvider = new ResilientPaymentProvider(
+      rawPaymentProvider,
+      {
+        timeoutMs: env.EXTERNAL_CALL_TIMEOUT_MS,
+        failureThreshold: env.CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+        resetTimeoutMs: env.CIRCUIT_BREAKER_RESET_MS,
+      },
+      logger,
+    );
+    circuitBreakers.push(paymentProvider.circuitBreaker);
+
     const paymentRepo = new PaymentRepository(prisma);
     const paymentService = new PaymentService(paymentRepo, paymentProvider, logger, redis, {
       allowSandboxSimulation: !isProduction && paymentProvider.providerName === 'sandbox',

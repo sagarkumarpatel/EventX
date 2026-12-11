@@ -26,7 +26,6 @@ import {
   type CreatePaymentOrderResult,
   type PaymentVerificationResponse,
 } from './payment.types';
-import { SandboxPaymentProvider } from './sandbox-payment.provider';
 
 const HOLD_KEY_PREFIX = 'hold:booking:';
 
@@ -324,10 +323,10 @@ export class PaymentService {
     paymentId: string,
     input: SandboxCompletePaymentInput,
   ): Promise<WebhookProcessingResultDto> {
-    if (
-      !this.options.allowSandboxSimulation ||
-      !(this.provider instanceof SandboxPaymentProvider)
-    ) {
+    const signer = this.provider as PaymentProviderAdapter & {
+      signWebhookPayload?: (rawPayload: string | Buffer, timestampSeconds?: number) => string;
+    };
+    if (!this.options.allowSandboxSimulation || typeof signer.signWebhookPayload !== 'function') {
       throw new ForbiddenError('Sandbox payment simulation is disabled');
     }
 
@@ -358,7 +357,7 @@ export class PaymentService {
     });
 
     const rawBuffer = Buffer.from(rawJson, 'utf8');
-    const signature = this.provider.signWebhookPayload(rawBuffer);
+    const signature = signer.signWebhookPayload(rawBuffer);
     return this.handleWebhook(rawBuffer, signature);
   }
 }

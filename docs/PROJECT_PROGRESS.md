@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 9 — Scalability and Distributed Systems (In Progress)
-**Current Subtask**: Task 9.1 — Proxy-Aware Express, Instance ID, DB Pooling & Cross-Instance Rate Limiting (Completed)
+**Current Subtask**: Task 9.2 — Circuit Breaker, Timeouts, Jittered Retries & Resilient Payment Adapter (Completed)
 
 ---
 
@@ -287,6 +287,11 @@
   - Configured Express `trust proxy` hops (`TRUST_PROXY`), `X-Instance-Id` response headers, `instanceId` on `/health`, and shared Redis-backed `rl:write:` rate limiting across `/api/v1/bookings` and `/api/v1/payments` (keeping `/api/v1/webhooks` exempt).
   - Verified multi-instance Redis rate limiting across independent Express instances (`api-instance-a`, `api-instance-b`) using `X-Forwarded-For` client IPs (`apps/api/src/middleware/rate-limit.test.ts`, `88/88` tests passing across `26` files).
 
+- **[Phase 9 — Task 9.2]**
+  - Implemented `withTimeout`, exponential backoff with full jitter (`withRetry`), `isTransientError` (retrying only 5xx/network faults, never 4xx), and `CircuitBreaker` (`CLOSED -> OPEN -> HALF_OPEN -> CLOSED`) in `apps/api/src/shared/resilience.ts`.
+  - Wrapped `PaymentProviderAdapter` with `ResilientPaymentProvider` (`apps/api/src/modules/payments/resilient-payment.provider.ts`), updated `PaymentService.simulateSandboxCompletion` capability detection, and wired `GET /api/v1/health/resilience` telemetry in `apps/api/src/app.ts` and `health.routes.ts`.
+  - Added unit tests (`apps/api/src/shared/resilience.test.ts`) and live PostgreSQL + gateway outage integration tests (`apps/api/src/modules/payments/resilient-payment.test.ts`, verifying `92/92` passing across `28` test files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -325,7 +330,6 @@
 
 ## Pending Tasks (Phase 9)
 
-- **[Phase 9 — Task 9.2]** Implement timeout, exponential backoff + jitter retries, `CircuitBreaker` (`resilience.ts`), `ResilientPaymentProvider` wrapper, `/health/resilience` telemetry, and outage/recovery tests.
 - **[Phase 9 — Task 9.3]** Create multi-stage API Dockerfile, Nginx round-robin load-balancer config (`nginx.conf`), and `docker-compose.scale.yml` (`api-1`, `api-2`, `nginx`), verifying live multi-container routing.
 - **[Phase 9 — Task 9.4]** Harden graceful shutdown/drainage and add multi-instance concurrency & `SKIP LOCKED` worker coordination tests.
 - **[Phase 9 — Task 9.5]** Document horizontal scaling architecture, DB pooling, read-replica consistency trade-offs, and deployment diagrams (`docs/architecture/scalability.md`, `docs/diagrams/scaling-flow.md`, ADRs) and close Phase 9.
@@ -349,4 +353,4 @@
 
 ## Next Recommended Task
 
-- **Phase 9 — Task 9.2**: Implement reusable timeout, exponential backoff + full jitter, and `CircuitBreaker` (`apps/api/src/shared/resilience.ts`), wrap `PaymentProviderAdapter` with `ResilientPaymentProvider`, expose `/health/resilience` telemetry, and test gateway timeouts/circuit breaking.
+- **Phase 9 — Task 9.3**: Create the multi-stage API Dockerfile (`infrastructure/docker/api.Dockerfile`, `.dockerignore`), Nginx load-balancer configuration (`infrastructure/nginx/nginx.conf`), and `docker-compose.scale.yml` (`api-1`, `api-2`, `nginx`), and verify live multi-instance routing across both containers.

@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-11
 **Current Phase**: Phase 11 — Testing and Reliability (In Progress)
-**Current Subtask**: Task 11.1 — Cross-Module Failure-Injection & Reliability Suite (Completed)
+**Current Subtask**: Task 11.2 — Frontend React Component Tests (Completed)
 
 ---
 
@@ -335,6 +335,10 @@
   - Added cross-module failure-injection & reliability integration suite in `apps/api/src/reliability.test.ts` and documented the test matrix in `tests/integration/README.md`.
   - Verified Redis outage graceful degradation (rate limiter fail-open, `X-Cache: BYPASS`, atomic PostgreSQL holds), RabbitMQ outage outbox durability + worker recovery, payment gateway timeout isolation (`503` circuit trip without seat lock corruption), reservation expiry racing during payment (auto-refund when re-held), and PostgreSQL connection failure (`503` degraded `/ready` + production stack/host redaction).
 
+- **[Phase 11 — Task 11.2]**
+  - Configured React Testing Library (`@testing-library/react`, `@testing-library/jest-dom`, `jsdom`) and `esbuild: { jsx: 'automatic' }` inside `apps/web/vitest.config.ts` and `apps/web/src/test-setup.ts`.
+  - Added React component tests (`navbar.test.tsx`, `event-card.test.tsx`, `seat-availability-grid.test.tsx`, `analytics-overview-section.test.tsx`) verifying role-based navigation links, seat map selection/subtotal/disabled guards, and admin KPI/table rendering (`30/30` web tests passing across `12` files).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -381,7 +385,6 @@
 
 ## Pending Tasks (Phase 11)
 
-- Task 11.2: Add React Testing Library component tests in `apps/web`.
 - Task 11.3: Configure Playwright and add end-to-end browser tests (`tests/e2e/`).
 - Task 11.4: Implement and execute `k6` load & concurrency benchmarks (`tests/load/`).
 - Task 11.5: Write Phase 11 reliability & benchmark report and close Phase 11.
@@ -405,4 +408,4 @@
 
 ## Next Recommended Task
 
-- **Phase 11 — Task 11.2 (Frontend React Component Tests)**: Add `@testing-library/react`, `@testing-library/jest-dom`, `jsdom`, and `@vitejs/plugin-react` to `apps/web` and write interactive DOM tests for `Navbar`, `EventCard`, `SeatAvailabilityGrid`, and `AnalyticsOverviewSection`.
+- **Phase 11 — Task 11.3 (Playwright End-to-End Browser Tests)**: Install `@playwright/test`, configure `playwright.config.ts`, and implement end-to-end browser specs (`tests/e2e/`) covering event discovery, customer registration, seat hold + sandbox payment confirmation, and `/admin` dashboard verification.

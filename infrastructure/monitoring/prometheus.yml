@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: eventx-api
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - api-1:4000
+          - api-2:4000
+        labels:
+          service: eventx-api
+
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - localhost:9090

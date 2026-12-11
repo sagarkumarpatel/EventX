@@ -12,6 +12,7 @@ import {
   RedisCacheService,
   type RedisCacheBackend,
 } from './infrastructure/cache';
+import { MetricsCollector } from './infrastructure/metrics';
 import {
   createAuthenticateMiddleware,
   createOptionalAuthenticateMiddleware,
@@ -148,6 +149,14 @@ export function createApp(options: CreateAppOptions): Express {
   });
 
   const circuitBreakers: CircuitBreaker[] = [];
+  const metrics = new MetricsCollector({
+    instanceId: env.INSTANCE_ID,
+    cacheService,
+    circuitBreakers,
+    isDraining: options.isDraining,
+  });
+  app.use(metrics.middleware);
+
   const healthRouter = createHealthRouter(
     readinessProbes,
     cacheService,
@@ -157,6 +166,8 @@ export function createApp(options: CreateAppOptions): Express {
   );
   app.use('/', healthRouter);
   app.use('/api/v1', healthRouter);
+  app.get('/metrics', metrics.handleMetricsRequest);
+  app.get('/api/v1/metrics', metrics.handleMetricsRequest);
 
   if (prisma) {
     const authenticate = createAuthenticateMiddleware(env.JWT_ACCESS_SECRET);

@@ -1,8 +1,8 @@
 # EventX — Project Progress Tracker
 
 **Last Updated**: 2026-12-11
-**Current Phase**: Phase 11 — Testing and Reliability (Completed)
-**Current Subtask**: Task 11.5 — Reliability & Benchmark Report and Phase 11 Closure (Completed)
+**Current Phase**: Phase 12 — Deployment and Production Readiness (In Progress)
+**Current Subtask**: Task 12.1 — Prometheus `/metrics` Instrumentation & Grafana Provisioning (Completed)
 
 ---
 
@@ -22,7 +22,7 @@
 | **9** | Scalability and Distributed Systems | Completed |
 | **10** | Admin Dashboard and Analytics | Completed |
 | **11** | Testing and Reliability | Completed |
-| **12** | Deployment and Production Readiness | Pending |
+| **12** | Deployment and Production Readiness | In Progress |
 
 ---
 
@@ -352,6 +352,11 @@
   - Published `docs/testing/PHASE_11_RELIABILITY_REPORT.md` summarizing the full 10-scenario verification matrix, measured `k6` throughput/latency/cache/DB/queue metrics, and explicit known limitations.
   - Ran final verification across `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm test` (`118` tests across `39` files), and Playwright E2E (`pnpm test:e2e`), closing Phase 11.
 
+- **[Phase 12 — Task 12.1]**
+  - Installed `prom-client@15.1.3` in `apps/api` and implemented `MetricsCollector` (`apps/api/src/infrastructure/metrics.ts`) with per-app Prometheus `Registry`, Node.js default metrics (`eventx_nodejs_` prefix), HTTP request counters & duration histograms with low-cardinality route normalization, live cache hit/miss/ratio gauges, circuit-breaker snapshot gauges, and `eventx_app_draining`.
+  - Wired `metrics.middleware` and mounted `GET /metrics` and `GET /api/v1/metrics` in `apps/api/src/app.ts`; verified with Supertest coverage in `apps/api/src/infrastructure/metrics.test.ts`.
+  - Added Prometheus scrape configuration (`infrastructure/monitoring/prometheus.yml`) and Grafana provisioning (`infrastructure/monitoring/grafana/provisioning/datasources/prometheus.yml`, `infrastructure/monitoring/grafana/provisioning/dashboards/dashboards.yml`, `infrastructure/monitoring/grafana/dashboards/eventx-overview.json`, and `infrastructure/monitoring/README.md`).
+
 ## Pending Tasks (Phase 0)
 
 - None — Phase 0 deliverables are complete.
@@ -400,6 +405,13 @@
 
 - None — Phase 11 deliverables and verification gates are complete.
 
+## Pending Tasks (Phase 12)
+
+- **Task 12.2**: Production Docker images (`web.Dockerfile`, `api.Dockerfile` hardening) & production compose stack (`docker-compose.prod.yml`)
+- **Task 12.3**: Production Nginx reverse proxy & environment templates (`.env.production.example`)
+- **Task 12.4**: CI/CD workflow (`.github/workflows/ci.yml`) & automated deploy/migrate verification script
+- **Task 12.5**: Backup & recovery runbook, OWASP security review, root `README.md` / architecture docs update, and final stack verification
+
 ---
 
 ## Technical Decisions Logged So Far
@@ -419,4 +431,4 @@
 
 ## Next Recommended Task
 
-- **Phase 12 — Deployment and Production Readiness**: Finalize production Docker images, environment separation, CI/CD workflow, production Nginx configuration, Prometheus/Grafana observability dashboards, backup/recovery runbook, security review, and root README/architecture verification.
+- **Phase 12 — Task 12.2**: Build production Dockerfiles (`apps/web` standalone multi-stage image & hardened `apps/api` image) and `docker-compose.prod.yml` with Prometheus + Grafana observability stack wiring.

@@ -79,3 +79,10 @@ export async function addVenueSeats(
   );
   return res.data;
 }
+
+export async function deleteVenue(venueId: string): Promise<{ deletedId: string }> {
+  const res = await apiFetch<{ deletedId: string }>(`/venues/${encodeURIComponent(venueId)}`, {
+    method: 'DELETE',
+  });
+  return res.data;
+}

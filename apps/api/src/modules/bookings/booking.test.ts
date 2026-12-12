@@ -9,12 +9,16 @@ import { createApp } from '../../app';
 import type { AppEnv } from '../../config/env';
 import {
   BookingStatus as PrismaBookingStatus,
+  PaymentStatus as PrismaPaymentStatus,
   SeatStatus as PrismaSeatStatus,
   UserRole as PrismaUserRole,
   type PrismaClient,
 } from '../../generated/prisma';
 import { createPrismaClient } from '../../infrastructure/prisma';
 import type { RedisRateLimitClient } from '../../middleware/rate-limit';
+import type { PaymentProviderAdapter } from '../payments/payment-provider.interface';
+import { PaymentRepository } from '../payments/payment.repository';
+import { PaymentService } from '../payments/payment.service';
 import { BookingExpiryWorker } from './booking-expiry.worker';
 import { BookingRepository } from './booking.repository';
 import type { RedisHoldTracker } from './booking.types';
@@ -180,6 +184,7 @@ describe('Booking and Reservation module integration (PostgreSQL)', () => {
 
   afterAll(async () => {
     if (createdBookingIds.length > 0) {
+      await prisma.payment.deleteMany({ where: { bookingId: { in: createdBookingIds } } });
       await prisma.outboxEvent.deleteMany({ where: { aggregateId: { in: createdBookingIds } } });
       await prisma.booking.deleteMany({ where: { id: { in: createdBookingIds } } });
     }
@@ -566,5 +571,215 @@ describe('Booking and Reservation module integration (PostgreSQL)', () => {
     expect(sConfAfter.status).toBe(PrismaSeatStatus.BOOKED);
     expect(sActAfter.status).toBe(PrismaSeatStatus.HELD);
     expect(sActAfter.heldByBookingId).toBe(activeBookingId);
+  });
+
+  it('returns the customer-friendly unavailable message when reserving a HELD seat', async () => {
+    const { app, eventId, vipSeats } = await setupPublishedEventWithSeats();
+    const [cust1, cust2] = await Promise.all([
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+    ]);
+
+    const holdRes = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${cust1.token}`)
+      .set('Idempotency-Key', `hold-msg-1-${crypto.randomUUID()}`)
+      .send({ eventId, seatIds: [vipSeats[0]!.id] });
+    expect(holdRes.status).toBe(201);
+    createdBookingIds.push(holdRes.body.data.id as string);
+
+    const conflictRes = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${cust2.token}`)
+      .set('Idempotency-Key', `hold-msg-2-${crypto.randomUUID()}`)
+      .send({ eventId, seatIds: [vipSeats[0]!.id] });
+
+    expect(conflictRes.status).toBe(409);
+    expect(conflictRes.body.error.message).toBe(
+      'This ticket is temporarily unavailable. Please try again shortly.',
+    );
+  });
+
+  it('verifies pending payments before releasing expired holds in BookingExpiryWorker', async () => {
+    const deletedRedisKeys: string[] = [];
+    const trackingRedis: RedisHoldTracker = {
+      status: 'ready',
+      del: async (...keys: string[]) => {
+        deletedRedisKeys.push(...keys);
+        return keys.length;
+      },
+    };
+
+    const { app, eventId, vipSeats, standardSeats } = await setupPublishedEventWithSeats();
+    const [custSucceed, custPending, custFail] = await Promise.all([
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+    ]);
+
+    const seatSucceed = vipSeats[0]!.id;
+    const seatPending = vipSeats[1]!.id;
+    const seatFail = standardSeats[0]!.id;
+
+    const [bSuccRes, bPendRes, bFailRes] = await Promise.all([
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${custSucceed.token}`)
+        .set('Idempotency-Key', `ver-1-${crypto.randomUUID()}`)
+        .send({ eventId, seatIds: [seatSucceed] }),
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${custPending.token}`)
+        .set('Idempotency-Key', `ver-2-${crypto.randomUUID()}`)
+        .send({ eventId, seatIds: [seatPending] }),
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${custFail.token}`)
+        .set('Idempotency-Key', `ver-3-${crypto.randomUUID()}`)
+        .send({ eventId, seatIds: [seatFail] }),
+    ]);
+
+    const bSuccId = bSuccRes.body.data.id as string;
+    const bPendId = bPendRes.body.data.id as string;
+    const bFailId = bFailRes.body.data.id as string;
+    createdBookingIds.push(bSuccId, bPendId, bFailId);
+
+    const succOrderId = `ord_succ_${crypto.randomUUID()}`;
+    const pendOrderId = `ord_pend_${crypto.randomUUID()}`;
+    const failOrderId = `ord_fail_${crypto.randomUUID()}`;
+
+    await prisma.payment.createMany({
+      data: [
+        {
+          bookingId: bSuccId,
+          userId: custSucceed.userId,
+          provider: 'mock',
+          providerOrderId: succOrderId,
+          providerPaymentId: `pay_succ_${crypto.randomUUID()}`,
+          status: PrismaPaymentStatus.PENDING,
+          amountMinor: 15000,
+          currency: 'USD',
+          attemptNumber: 1,
+        },
+        {
+          bookingId: bPendId,
+          userId: custPending.userId,
+          provider: 'mock',
+          providerOrderId: pendOrderId,
+          providerPaymentId: `pay_pend_${crypto.randomUUID()}`,
+          status: PrismaPaymentStatus.PROCESSING,
+          amountMinor: 15000,
+          currency: 'USD',
+          attemptNumber: 1,
+        },
+        {
+          bookingId: bFailId,
+          userId: custFail.userId,
+          provider: 'mock',
+          providerOrderId: failOrderId,
+          providerPaymentId: `pay_fail_${crypto.randomUUID()}`,
+          status: PrismaPaymentStatus.PENDING,
+          amountMinor: 7500,
+          currency: 'USD',
+          attemptNumber: 1,
+        },
+      ],
+    });
+
+    const pastDate = new Date(Date.now() - 5 * 60 * 1000);
+    await prisma.booking.updateMany({
+      where: { id: { in: [bSuccId, bPendId, bFailId] } },
+      data: { expiresAt: pastDate },
+    });
+
+    const stubProvider: PaymentProviderAdapter = {
+      providerName: 'mock',
+      createOrder: async () => {
+        throw new Error('Not used');
+      },
+      verifyWebhookSignature: () => {},
+      parseWebhookEvent: () => {
+        throw new Error('Not used');
+      },
+      verifyPaymentWithProvider: async (providerOrderId, providerPaymentId) => {
+        if (providerOrderId === succOrderId) {
+          return {
+            providerOrderId,
+            providerPaymentId: providerPaymentId ?? 'pay_succ',
+            status: 'SUCCEEDED',
+            amountMinor: 15000,
+            currency: 'USD',
+          };
+        }
+        if (providerOrderId === pendOrderId) {
+          return {
+            providerOrderId,
+            providerPaymentId: providerPaymentId ?? 'pay_pend',
+            status: 'PENDING',
+            amountMinor: 15000,
+            currency: 'USD',
+          };
+        }
+        return {
+          providerOrderId,
+          providerPaymentId: providerPaymentId ?? 'pay_fail',
+          status: 'FAILED',
+          amountMinor: 7500,
+          currency: 'USD',
+          failureReason: 'Card declined',
+        };
+      },
+      refundPayment: async () => ({
+        providerRefundId: `re_${crypto.randomUUID()}`,
+        refundedMinor: 15000,
+      }),
+    };
+
+    const repo = new BookingRepository(prisma);
+    const paymentService = new PaymentService(
+      new PaymentRepository(prisma),
+      stubProvider,
+      undefined,
+      trackingRedis,
+    );
+    const worker = new BookingExpiryWorker(
+      repo,
+      { sweepIntervalMs: 1000, batchSize: 10 },
+      trackingRedis,
+      undefined,
+      paymentService,
+    );
+
+    const sweptCount = await worker.runOnce();
+    expect(sweptCount).toBe(1);
+
+    const [bSuccAfter, bPendAfter, bFailAfter] = await Promise.all([
+      prisma.booking.findUniqueOrThrow({ where: { id: bSuccId } }),
+      prisma.booking.findUniqueOrThrow({ where: { id: bPendId } }),
+      prisma.booking.findUniqueOrThrow({ where: { id: bFailId } }),
+    ]);
+    expect(bSuccAfter.status).toBe(PrismaBookingStatus.CONFIRMED);
+    expect(bPendAfter.status).toBe(PrismaBookingStatus.PENDING_PAYMENT);
+    expect(bFailAfter.status).toBe(PrismaBookingStatus.EXPIRED);
+
+    const [sSuccAfter, sPendAfter, sFailAfter] = await Promise.all([
+      prisma.eventSeat.findUniqueOrThrow({ where: { id: seatSucceed } }),
+      prisma.eventSeat.findUniqueOrThrow({ where: { id: seatPending } }),
+      prisma.eventSeat.findUniqueOrThrow({ where: { id: seatFail } }),
+    ]);
+    expect(sSuccAfter.status).toBe(PrismaSeatStatus.BOOKED);
+    expect(sPendAfter.status).toBe(PrismaSeatStatus.HELD);
+    expect(sFailAfter.status).toBe(PrismaSeatStatus.AVAILABLE);
+    expect(sFailAfter.heldByBookingId).toBeNull();
+    expect(sFailAfter.holdExpiresAt).toBeNull();
+
+    const [pSuccAfter, pPendAfter, pFailAfter] = await Promise.all([
+      prisma.payment.findFirstOrThrow({ where: { bookingId: bSuccId } }),
+      prisma.payment.findFirstOrThrow({ where: { bookingId: bPendId } }),
+      prisma.payment.findFirstOrThrow({ where: { bookingId: bFailId } }),
+    ]);
+    expect(pSuccAfter.status).toBe(PrismaPaymentStatus.SUCCEEDED);
+    expect(pPendAfter.status).toBe(PrismaPaymentStatus.PROCESSING);
+    expect(pFailAfter.status).toBe(PrismaPaymentStatus.FAILED);
   });
 });

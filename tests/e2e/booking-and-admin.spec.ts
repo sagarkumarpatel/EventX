@@ -183,6 +183,16 @@ test.describe.serial('EventX End-to-End Customer & Admin Flows', () => {
       await prisma.venue.deleteMany({ where: { id: venueId } });
     }
     if (trackedUserIds.length > 0) {
+      const applications = await prisma.organizerApplication.findMany({
+        where: { userId: { in: trackedUserIds } },
+        select: { id: true },
+      });
+      const applicationIds = applications.map((a) => a.id);
+      if (applicationIds.length > 0) {
+        await prisma.outboxEvent.deleteMany({ where: { aggregateId: { in: applicationIds } } });
+        await prisma.auditLog.deleteMany({ where: { targetId: { in: applicationIds } } });
+        await prisma.organizerApplication.deleteMany({ where: { id: { in: applicationIds } } });
+      }
       await prisma.notification.deleteMany({ where: { userId: { in: trackedUserIds } } });
       await prisma.auditLog.deleteMany({
         where: {
@@ -263,7 +273,21 @@ test.describe.serial('EventX End-to-End Customer & Admin Flows', () => {
       page.locator('article', { hasText: eventTitle }).getByText('SUCCEEDED', { exact: true }),
     ).toBeVisible();
 
-    // 6. Sign out and sign in as ADMIN to inspect /admin dashboard
+    // 5b. Customer applies to Become an Organizer (BookMyShow onboarding flow)
+    await page.getByRole('link', { name: 'Become Organizer', exact: true }).click();
+    await expect(page).toHaveURL(/\/become-organizer/);
+    await page.getByLabel('Organization / Brand Name').fill('E2E Live Shows');
+    await page.getByLabel('Business Email').fill(customerEmail);
+    await page.getByLabel('Contact Phone').fill('+91 9876543210');
+    await page.getByLabel('Primary City').fill('Mumbai');
+    await page.getByLabel('Primary Event Category').fill('Concert');
+    await page
+      .getByLabel('Tell us about the events you host')
+      .fill('Organizing live stadium concerts and indie festivals across Mumbai.');
+    await page.getByRole('button', { name: 'Submit Organizer Application' }).click();
+    await expect(page.getByText('Application Under Review')).toBeVisible();
+
+    // 6. Sign out and sign in as ADMIN to inspect /admin separated tabs & approve request
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login/);
 
@@ -279,7 +303,22 @@ test.describe.serial('EventX End-to-End Customer & Admin Flows', () => {
     await expect(page.getByRole('cell', { name: new RegExp(eventTitle) })).toBeVisible();
     await expect(page.getByText('$60.00').first()).toBeVisible();
 
-    await page.getByLabel('Search users').fill(customerEmail);
+    // Verify separated Customers tab sees customerEmail
+    await page.getByLabel('Search customers').fill(customerEmail);
+    await expect(page.getByText(customerEmail).first()).toBeVisible();
+
+    // Open Organizer Requests tab -> inspect business details & approve
+    await page.getByRole('button', { name: /Organizer Requests/i }).click();
+    await expect(page.getByText('E2E Live Shows')).toBeVisible();
+    await page
+      .locator('article', { hasText: 'E2E Live Shows' })
+      .getByRole('button', { name: 'Approve as Organizer' })
+      .click();
+    await expect(page.getByText(/is now an ORGANIZER/)).toBeVisible();
+
+    // Verify customer now appears in the separated Organizers tab
+    await page.getByRole('button', { name: 'Organizers', exact: true }).click();
+    await page.getByLabel('Search organizers').fill(customerEmail);
     await expect(page.getByText(customerEmail).first()).toBeVisible();
   });
 });

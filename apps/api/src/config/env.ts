@@ -57,6 +57,10 @@ const envSchema = z.object({
   CIRCUIT_BREAKER_RESET_MS: z.coerce.number().int().min(500).max(300_000).default(30_000),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100_000).optional(),
   API_WRITE_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100_000).optional(),
+  CLOUDINARY_CLOUD_NAME: z.string().trim().optional(),
+  CLOUDINARY_API_KEY: z.string().trim().optional(),
+  CLOUDINARY_API_SECRET: z.string().trim().optional(),
+  CLOUDINARY_UPLOAD_FOLDER: z.string().trim().optional(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

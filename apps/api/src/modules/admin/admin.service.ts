@@ -3,13 +3,21 @@ import {
   UserRole,
   type AdminAuditLogDto,
   type AdminBookingSummaryDto,
+  type AdminDeleteEventResultDto,
+  type AdminEventOverviewDto,
   type AdminEventSummaryDto,
+  type AdminNotificationSummaryDto,
+  type AdminPaymentSummaryDto,
+  type AdminPaymentTotalsDto,
+  type NotificationStatus,
   type PaginationMeta,
+  type PaymentStatus,
   type UserProfile,
 } from '@eventx/shared-types';
 import { BadRequestError } from '../../shared/errors';
 import type { AnalyticsCacheCoordinator } from '../analytics/analytics-cache';
 import type { EventCacheCoordinator } from '../events/event-cache';
+import type { PaymentService } from '../payments/payment.service';
 import type { AdminRepository } from './admin.repository';
 import type {
   AdminAuditLogsFilter,
@@ -25,6 +33,7 @@ export class AdminService {
     private readonly adminRepo: AdminRepository,
     private readonly eventCache?: EventCacheCoordinator,
     private readonly analyticsCache?: AnalyticsCacheCoordinator,
+    private readonly paymentService?: PaymentService,
   ) {}
 
   public async listUsers(
@@ -48,7 +57,7 @@ export class AdminService {
       }
     }
 
-    const updated = await this.adminRepo.updateUserAndAudit({
+    const { user: updated, cancelledEvents } = await this.adminRepo.updateUserAndAudit({
       targetUserId: params.targetUserId,
       actorId: params.actorId,
       role: params.input.role,
@@ -57,7 +66,12 @@ export class AdminService {
       ipAddress: params.ipAddress,
     });
 
-    await this.analyticsCache?.invalidateAll();
+    await Promise.all([
+      cancelledEvents.length > 0
+        ? this.eventCache?.invalidateVenueEvents(cancelledEvents)
+        : Promise.resolve(),
+      this.analyticsCache?.invalidateAll(),
+    ]);
     return updated;
   }
 
@@ -104,5 +118,75 @@ export class AdminService {
     filters: AdminAuditLogsFilter,
   ): Promise<{ logs: AdminAuditLogDto[]; meta: PaginationMeta }> {
     return this.adminRepo.listAuditLogs(filters);
+  }
+
+  public async getEventOverview(eventId: string): Promise<AdminEventOverviewDto> {
+    return this.adminRepo.getEventOverview(eventId);
+  }
+
+  public async listPayments(filters: {
+    eventId?: string;
+    status?: PaymentStatus;
+    refundOnly?: boolean;
+    search?: string;
+    from?: Date;
+    to?: Date;
+    page: number;
+    limit: number;
+  }): Promise<{
+    payments: AdminPaymentSummaryDto[];
+    totals: AdminPaymentTotalsDto;
+    meta: PaginationMeta;
+  }> {
+    return this.adminRepo.listPayments(filters);
+  }
+
+  public async listNotifications(filters: {
+    eventId?: string;
+    status?: NotificationStatus;
+    eventType?: string;
+    search?: string;
+    page: number;
+    limit: number;
+  }): Promise<{ notifications: AdminNotificationSummaryDto[]; meta: PaginationMeta }> {
+    return this.adminRepo.listNotifications(filters);
+  }
+
+  public async deleteEvent(params: {
+    eventId: string;
+    actorId: string;
+    ipAddress?: string;
+  }): Promise<AdminDeleteEventResultDto> {
+    const prepared = await this.adminRepo.prepareEventDeletionAndAudit(params);
+    await this.eventCache?.invalidateEvent(prepared.deletedId, prepared.slug);
+
+    let refundedCount = 0;
+    if (this.paymentService && prepared.refundTargets.length > 0) {
+      for (const target of prepared.refundTargets) {
+        const outcome = await this.paymentService.processEventCancellationRefund({
+          paymentId: target.paymentId,
+          bookingId: target.bookingId,
+          providerPaymentId: target.providerPaymentId,
+          amountMinor: target.amountMinor,
+          currency: target.currency,
+          actorId: params.actorId,
+          reason: 'Event permanently deleted by administrator',
+        });
+        if (outcome === 'REFUNDED') {
+          refundedCount += 1;
+        }
+      }
+    }
+
+    const result = await this.adminRepo.tryFinalizeEventDeletion({
+      eventId: prepared.deletedId,
+      actorId: params.actorId,
+      ipAddress: params.ipAddress,
+      totalEligibleRefunds: prepared.refundTargets.length,
+      refundedCount,
+    });
+
+    await this.analyticsCache?.invalidateAll();
+    return result;
   }
 }

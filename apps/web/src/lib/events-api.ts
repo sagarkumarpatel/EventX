@@ -1,5 +1,6 @@
 import type {
   CreateEventRequestDto,
+  EventCancellationRequestDto,
   EventDto,
   EventStatus,
   ListEventsQueryDto,
@@ -21,10 +22,35 @@ export const createEventFormSchema = z
       .trim()
       .min(10, 'Description must be at least 10 characters')
       .max(10_000),
-    imageUrl: z.string().trim().optional(),
+    imageUrl: z
+      .string()
+      .trim()
+      .refine(
+        (val) => {
+          if (!val) return true;
+          try {
+            const parsed = new URL(val);
+            return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+          } catch {
+            return false;
+          }
+        },
+        { message: 'Cover image URL must be a valid http(s) URL' },
+      )
+      .optional(),
     startsAtLocal: z.string().min(1, 'Start date/time is required'),
     endsAtLocal: z.string().min(1, 'End date/time is required'),
   })
+  .refine(
+    (v) => {
+      const start = new Date(v.startsAtLocal);
+      return !Number.isNaN(start.getTime()) && start > new Date();
+    },
+    {
+      message: 'Start date/time must be in the future',
+      path: ['startsAtLocal'],
+    },
+  )
   .refine(
     (v) => {
       const start = new Date(v.startsAtLocal);
@@ -83,11 +109,13 @@ export async function fetchPublicEvent(idOrSlug: string): Promise<EventDto> {
 
 export async function fetchMyEvents(params?: {
   status?: EventStatus;
+  q?: string;
   page?: number;
   limit?: number;
 }): Promise<{ events: EventDto[]; meta?: PaginationMeta }> {
   const qs = new URLSearchParams();
   if (params?.status) qs.set('status', params.status);
+  if (params?.q?.trim()) qs.set('q', params.q.trim());
   if (params?.page !== undefined) qs.set('page', String(params.page));
   if (params?.limit !== undefined) qs.set('limit', String(params.limit));
   const query = qs.toString();
@@ -138,5 +166,19 @@ export async function cancelEvent(id: string): Promise<EventDto> {
   const res = await apiFetch<EventDto>(`/events/${encodeURIComponent(id)}/cancel`, {
     method: 'POST',
   });
+  return res.data;
+}
+
+export async function requestEventCancellation(
+  id: string,
+  reason: string,
+): Promise<EventCancellationRequestDto> {
+  const res = await apiFetch<EventCancellationRequestDto>(
+    `/events/${encodeURIComponent(id)}/cancel-request`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    },
+  );
   return res.data;
 }

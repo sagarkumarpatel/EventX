@@ -29,13 +29,13 @@ describe('analytics API client', () => {
     });
 
     await fetchAnalyticsOverview({ from: '2026-12-01', eventId: 'evt-1' });
-    expect(spy).toHaveBeenCalledWith('/analytics/overview?from=2026-12-01&eventId=evt-1');
+    expect(spy).toHaveBeenCalledWith('/admin/reports/overview?from=2026-12-01&eventId=evt-1');
 
     await fetchAnalyticsTrends({ to: '2026-12-11' });
-    expect(spy).toHaveBeenCalledWith('/analytics/trends?to=2026-12-11');
+    expect(spy).toHaveBeenCalledWith('/admin/reports/trends?to=2026-12-11');
 
     await fetchEventPerformance({ page: 1, limit: 10 });
-    expect(spy).toHaveBeenCalledWith('/analytics/events?page=1&limit=10');
+    expect(spy).toHaveBeenCalledWith('/admin/reports/events?page=1&limit=10');
 
     spy.mockRestore();
   });

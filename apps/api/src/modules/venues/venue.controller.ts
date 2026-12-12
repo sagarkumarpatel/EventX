@@ -86,4 +86,17 @@ export class VenueController {
       next(error);
     }
   };
+
+  public remove = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+      const { id } = venueIdParamSchema.parse(req.params);
+      const result = await this.venueService.deleteVenue(req.user, id);
+      sendSuccess(res, result, 200);
+    } catch (error) {
+      next(error);
+    }
+  };
 }

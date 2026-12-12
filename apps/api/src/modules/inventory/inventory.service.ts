@@ -124,18 +124,37 @@ export class InventoryService {
     );
 
     const total = counts.AVAILABLE + counts.HELD + counts.BOOKED + counts.BLOCKED;
+    const mappedSeats = seats.map((seat) => {
+      const dto = toEventSeatDto(seat);
+      if (!canSeeNonPublished) {
+        return {
+          ...dto,
+          status: dto.status === SeatStatus.HELD ? SeatStatus.BLOCKED : dto.status,
+          holdExpiresAt: null,
+        };
+      }
+      return dto;
+    });
 
     return {
       eventId,
-      summary: {
-        total,
-        available: counts.AVAILABLE,
-        held: counts.HELD,
-        booked: counts.BOOKED,
-        blocked: counts.BLOCKED,
-      },
+      summary: canSeeNonPublished
+        ? {
+            total,
+            available: counts.AVAILABLE,
+            held: counts.HELD,
+            booked: counts.BOOKED,
+            blocked: counts.BLOCKED,
+          }
+        : {
+            total,
+            available: counts.AVAILABLE,
+            held: 0,
+            booked: counts.BOOKED,
+            blocked: counts.HELD + counts.BLOCKED,
+          },
       pricingTiers: pricingTiers.map(toEventPricingTierDto),
-      seats: seats.map(toEventSeatDto),
+      seats: mappedSeats,
     };
   }
 

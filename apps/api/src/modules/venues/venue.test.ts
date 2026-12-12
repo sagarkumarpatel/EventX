@@ -166,13 +166,20 @@ describe('Venues & Seating Layout integration (PostgreSQL)', () => {
     expect(seatsRes.status).toBe(201);
     expect(seatsRes.body.data.addedCount).toBe(2);
 
-    // Admin can update venue
+    // Admin cannot manage organizer venues (strict BookMyShow role separation)
     const adminUpdate = await request(app)
       .patch(`/api/v1/venues/${venueId}`)
       .set('Authorization', `Bearer ${admin.token}`)
       .send({ totalCapacity: 3 });
-    expect(adminUpdate.status).toBe(200);
-    expect(adminUpdate.body.data.totalCapacity).toBe(3);
+    expect(adminUpdate.status).toBe(403);
+
+    // Owner organizer updates venue capacity
+    const orgUpdate = await request(app)
+      .patch(`/api/v1/venues/${venueId}`)
+      .set('Authorization', `Bearer ${org1.token}`)
+      .send({ totalCapacity: 3 });
+    expect(orgUpdate.status).toBe(200);
+    expect(orgUpdate.body.data.totalCapacity).toBe(3);
 
     // Cannot reduce capacity below existing seats (2)
     const invalidCapacity = await request(app)
@@ -253,5 +260,78 @@ describe('Venues & Seating Layout integration (PostgreSQL)', () => {
         ],
       });
     expect(overflow.status).toBe(400);
+  });
+
+  it('deletes an unused venue for its owner, blocks non-owners (403), and blocks deletion when events exist (409)', async () => {
+    const app = createApp({ env: testEnv, prisma });
+    const org1 = await createAccountWithRole(PrismaUserRole.ORGANIZER);
+    const org2 = await createAccountWithRole(PrismaUserRole.ORGANIZER);
+
+    const createRes = await request(app)
+      .post('/api/v1/venues')
+      .set('Authorization', `Bearer ${org1.token}`)
+      .send({
+        name: 'Deletable Arena',
+        city: 'Kochi',
+        address: '1 Marine Drive',
+        totalCapacity: 50,
+      });
+    expect(createRes.status).toBe(201);
+    const unusedVenueId = createRes.body.data.id as string;
+    createdVenueIds.push(unusedVenueId);
+
+    // Other organizer cannot see it in /mine or delete it
+    const org2Mine = await request(app)
+      .get('/api/v1/venues/mine')
+      .set('Authorization', `Bearer ${org2.token}`);
+    expect(org2Mine.status).toBe(200);
+    expect(org2Mine.body.data.some((v: { id: string }) => v.id === unusedVenueId)).toBe(false);
+
+    const org2Delete = await request(app)
+      .delete(`/api/v1/venues/${unusedVenueId}`)
+      .set('Authorization', `Bearer ${org2.token}`);
+    expect(org2Delete.status).toBe(403);
+
+    // Owner deletes unused venue cleanly
+    const org1Delete = await request(app)
+      .delete(`/api/v1/venues/${unusedVenueId}`)
+      .set('Authorization', `Bearer ${org1.token}`);
+    expect(org1Delete.status).toBe(200);
+    expect(org1Delete.body.data.deletedId).toBe(unusedVenueId);
+
+    // Create a second venue with an event attached -> deletion must be blocked (409)
+    const usedRes = await request(app)
+      .post('/api/v1/venues')
+      .set('Authorization', `Bearer ${org1.token}`)
+      .send({
+        name: 'Used Arena',
+        city: 'Kochi',
+        address: '2 Marine Drive',
+        totalCapacity: 50,
+      });
+    const usedVenueId = usedRes.body.data.id as string;
+    createdVenueIds.push(usedVenueId);
+
+    const startsAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    const endsAt = new Date(Date.now() + 27 * 3600 * 1000).toISOString();
+    const evt = await prisma.event.create({
+      data: {
+        organizerId: org1.userId,
+        venueId: usedVenueId,
+        title: 'Linked Event',
+        slug: `linked-event-${Date.now()}`,
+        description: 'Event linked to venue for deletion guard test.',
+        category: 'Concert',
+        startsAt: new Date(startsAt),
+        endsAt: new Date(endsAt),
+      },
+    });
+
+    const blockedDelete = await request(app)
+      .delete(`/api/v1/venues/${usedVenueId}`)
+      .set('Authorization', `Bearer ${org1.token}`);
+    expect(blockedDelete.status).toBe(409);
+
+    await prisma.event.delete({ where: { id: evt.id } });
   });
 });

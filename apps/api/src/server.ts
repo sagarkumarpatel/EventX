@@ -6,12 +6,18 @@ import { RabbitMqClient } from './infrastructure/rabbitmq';
 import { createRedisClient } from './infrastructure/redis';
 import { BookingExpiryWorker } from './modules/bookings/booking-expiry.worker';
 import { BookingRepository } from './modules/bookings/booking.repository';
+import { PaymentRepository } from './modules/payments/payment.repository';
+import { PaymentService } from './modules/payments/payment.service';
+import { ResilientPaymentProvider } from './modules/payments/resilient-payment.provider';
+import { SandboxPaymentProvider } from './modules/payments/sandbox-payment.provider';
 import { OutboxRelayWorker } from './modules/notifications/outbox-relay.worker';
 import { OutboxRepository } from './modules/notifications/outbox.repository';
 import { LogEmailSender } from './modules/notifications/log-email.sender';
 import { NotificationConsumerWorker } from './modules/notifications/notification-consumer.worker';
 import { NotificationRepository } from './modules/notifications/notification.repository';
 import { NotificationService } from './modules/notifications/notification.service';
+import { RetentionCleanupWorker } from './modules/retention/retention-cleanup.worker';
+import { RetentionRepository } from './modules/retention/retention.repository';
 import { createLogger } from './shared/logger';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -43,10 +49,41 @@ function bootstrap(): void {
     isDraining: () => draining,
   });
 
+  const paymentProvider = new ResilientPaymentProvider(
+    new SandboxPaymentProvider({
+      webhookSecret: env.PAYMENT_WEBHOOK_SECRET,
+      toleranceSeconds: env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS,
+    }),
+    {
+      timeoutMs: env.EXTERNAL_CALL_TIMEOUT_MS,
+      failureThreshold: env.CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+      resetTimeoutMs: env.CIRCUIT_BREAKER_RESET_MS,
+    },
+    logger,
+  );
+  const paymentRepo = new PaymentRepository(prisma);
+  const paymentService = new PaymentService(paymentRepo, paymentProvider, logger, redis, {
+    allowSandboxSimulation: env.NODE_ENV !== 'production',
+  });
+
   const bookingRepo = new BookingRepository(prisma);
   const bookingExpiryWorker = new BookingExpiryWorker(
     bookingRepo,
     { sweepIntervalMs: env.HOLD_EXPIRY_SWEEP_INTERVAL_MS },
+    redis,
+    logger,
+    paymentService,
+  );
+
+  const retentionRepo = new RetentionRepository(prisma);
+  const retentionCleanupWorker = new RetentionCleanupWorker(
+    retentionRepo,
+    {
+      retentionDays: 30,
+      batchSize: 500,
+      targetHourUtc: 2,
+      targetMinuteUtc: 0,
+    },
     redis,
     logger,
   );
@@ -82,6 +119,7 @@ function bootstrap(): void {
   const server = app.listen(env.API_PORT, () => {
     logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, 'EventX API server started');
     bookingExpiryWorker.start();
+    retentionCleanupWorker.start();
     outboxRelayWorker.start();
     void notificationConsumerWorker.start();
   });
@@ -112,6 +150,7 @@ function bootstrap(): void {
       try {
         await Promise.allSettled([
           bookingExpiryWorker.stop(),
+          retentionCleanupWorker.stop(),
           outboxRelayWorker.stop(),
           notificationConsumerWorker.stop(),
         ]);

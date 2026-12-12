@@ -231,7 +231,11 @@ export function SeatAvailabilityGrid({
       </div>
 
       {/* Summary metrics */}
-      <div className="grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-5">
+      <div
+        className={`grid grid-cols-2 gap-2 text-center text-xs ${
+          mode === 'customer' ? 'sm:grid-cols-4' : 'sm:grid-cols-5'
+        }`}
+      >
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
           <div className="text-slate-500">Total</div>
           <div className="mt-0.5 text-base font-bold text-slate-900">{data.summary.total}</div>
@@ -242,17 +246,21 @@ export function SeatAvailabilityGrid({
             {data.summary.available}
           </div>
         </div>
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5">
-          <div className="text-amber-700">Held</div>
-          <div className="mt-0.5 text-base font-bold text-amber-900">{data.summary.held}</div>
-        </div>
+        {mode !== 'customer' ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5">
+            <div className="text-amber-700">Held</div>
+            <div className="mt-0.5 text-base font-bold text-amber-900">{data.summary.held}</div>
+          </div>
+        ) : null}
         <div className="rounded-lg border border-slate-200 bg-slate-100 p-2.5">
           <div className="text-slate-600">Booked</div>
           <div className="mt-0.5 text-base font-bold text-slate-800">{data.summary.booked}</div>
         </div>
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-2.5">
-          <div className="text-rose-700">Blocked</div>
-          <div className="mt-0.5 text-base font-bold text-rose-900">{data.summary.blocked}</div>
+          <div className="text-rose-700">{mode === 'customer' ? 'Unavailable' : 'Blocked'}</div>
+          <div className="mt-0.5 text-base font-bold text-rose-900">
+            {mode === 'customer' ? data.summary.blocked + data.summary.held : data.summary.blocked}
+          </div>
         </div>
       </div>
 
@@ -303,9 +311,11 @@ export function SeatAvailabilityGrid({
           >
             <option value="">All statuses</option>
             <option value={SeatStatus.AVAILABLE}>Available</option>
-            <option value={SeatStatus.HELD}>Held</option>
+            {mode !== 'customer' ? <option value={SeatStatus.HELD}>Held</option> : null}
             <option value={SeatStatus.BOOKED}>Booked</option>
-            <option value={SeatStatus.BLOCKED}>Blocked</option>
+            <option value={SeatStatus.BLOCKED}>
+              {mode === 'customer' ? 'Unavailable' : 'Blocked'}
+            </option>
           </select>
         </div>
       </div>
@@ -320,17 +330,19 @@ export function SeatAvailabilityGrid({
           <span className="h-3 w-3 rounded border border-indigo-700 bg-indigo-600" />
           Selected
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded border border-amber-400 bg-amber-100" />
-          Held
-        </span>
+        {mode !== 'customer' ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded border border-amber-400 bg-amber-100" />
+            Held
+          </span>
+        ) : null}
         <span className="inline-flex items-center gap-1.5">
           <span className="h-3 w-3 rounded border border-slate-400 bg-slate-200" />
           Booked
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-3 w-3 rounded border border-rose-400 bg-rose-100" />
-          Blocked
+          {mode === 'customer' ? 'Unavailable' : 'Blocked'}
         </span>
       </div>
 
@@ -386,14 +398,23 @@ export function SeatAvailabilityGrid({
                             ? 'border-rose-300 bg-rose-50 text-rose-800 hover:border-rose-500 hover:bg-rose-100'
                             : SEAT_STATUS_STYLES[seat.status];
 
+                        const displayStatus =
+                          mode === 'customer'
+                            ? seat.status === SeatStatus.AVAILABLE
+                              ? 'Available'
+                              : seat.status === SeatStatus.BOOKED
+                                ? 'Booked'
+                                : 'Unavailable'
+                            : seat.status;
+
                         return (
                           <button
                             key={seat.id}
                             type="button"
                             disabled={!interactive}
                             aria-pressed={isSelected}
-                            aria-label={`Section ${seat.section} Row ${seat.rowLabel} Seat ${seat.seatNumber}, ${seat.seatCategory}, ${formattedPrice}, ${seat.status}`}
-                            title={`${seat.section}-${seat.rowLabel}-${seat.seatNumber} · ${seat.seatCategory} · ${formattedPrice} (${seat.status})`}
+                            aria-label={`Section ${seat.section} Row ${seat.rowLabel} Seat ${seat.seatNumber}, ${seat.seatCategory}, ${formattedPrice}, ${displayStatus}`}
+                            title={`${seat.section}-${seat.rowLabel}-${seat.seatNumber} · ${seat.seatCategory} · ${formattedPrice} (${displayStatus})`}
                             onClick={() => toggleSeat(seat)}
                             className={`flex min-w-[3.25rem] flex-col items-center rounded-md border px-2 py-1 text-center transition ${tileClasses}`}
                           >
@@ -405,13 +426,19 @@ export function SeatAvailabilityGrid({
                                 isSelected ? 'text-indigo-100' : 'opacity-80'
                               }`}
                             >
-                              {seat.status === SeatStatus.BOOKED
-                                ? 'Sold'
-                                : seat.status === SeatStatus.BLOCKED
-                                  ? 'Blocked'
-                                  : seat.status === SeatStatus.HELD
-                                    ? 'Held'
-                                    : formattedPrice}
+                              {mode === 'customer'
+                                ? seat.status === SeatStatus.BOOKED
+                                  ? 'Booked'
+                                  : seat.status === SeatStatus.AVAILABLE
+                                    ? formattedPrice
+                                    : 'Unavailable'
+                                : seat.status === SeatStatus.BOOKED
+                                  ? 'Sold'
+                                  : seat.status === SeatStatus.BLOCKED
+                                    ? 'Blocked'
+                                    : seat.status === SeatStatus.HELD
+                                      ? 'Held'
+                                      : formattedPrice}
                             </span>
                           </button>
                         );

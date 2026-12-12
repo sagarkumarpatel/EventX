@@ -1,25 +1,20 @@
 'use client';
 
-import { EventStatus, UserRole } from '@eventx/shared-types';
+import { UserRole } from '@eventx/shared-types';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { OrganizerInventoryPanel } from '@/components/organizer-inventory-panel';
 import { ApiClientError } from '@/lib/api-client';
-import {
-  cancelEvent,
-  createEvent,
-  createEventFormSchema,
-  fetchMyEvents,
-  publishEvent,
-  type CreateEventFormValues,
-} from '@/lib/events-api';
+import { createEvent, createEventFormSchema, type CreateEventFormValues } from '@/lib/events-api';
+import { uploadEventImageToCloudinary } from '@/lib/uploads-api';
 import {
   addVenueSeats,
   createVenue,
   createVenueFormSchema,
+  deleteVenue,
   fetchMyVenues,
   generateSeatBatch,
   quickAddSeatsFormSchema,
@@ -28,16 +23,38 @@ import {
 } from '@/lib/venues-api';
 import { useAuth } from '@/providers/auth-provider';
 
+function formatApiError(err: unknown, fallback: string): string {
+  if (!(err instanceof ApiClientError)) {
+    return fallback;
+  }
+  if (err.details && err.details.length > 0) {
+    const detailText = err.details
+      .map((d) => (d.field ? `${d.field}: ${d.message}` : d.message))
+      .join('; ');
+    return `${err.message} (${detailText})`;
+  }
+  return err.message;
+}
+
 export default function OrganizerPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user, status, isAuthenticated } = useAuth();
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [selectedVenueForSeats, setSelectedVenueForSeats] = useState<string>('');
-  const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
+  const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
 
-  const canManage =
-    isAuthenticated && (user?.role === UserRole.ORGANIZER || user?.role === UserRole.ADMIN);
+  useEffect(() => {
+    return () => {
+      if (imagePreviewUrl) {
+        URL.revokeObjectURL(imagePreviewUrl);
+      }
+    };
+  }, [imagePreviewUrl]);
+
+  const canManage = isAuthenticated && user?.role === UserRole.ORGANIZER;
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -48,12 +65,6 @@ export default function OrganizerPage() {
   const venuesQuery = useQuery({
     queryKey: ['organizer-venues'],
     queryFn: () => fetchMyVenues({ limit: 50 }),
-    enabled: canManage,
-  });
-
-  const eventsQuery = useQuery({
-    queryKey: ['organizer-events'],
-    queryFn: () => fetchMyEvents({ limit: 50 }),
     enabled: canManage,
   });
 
@@ -111,56 +122,63 @@ export default function OrganizerPage() {
   });
 
   const createEventMutation = useMutation({
-    mutationFn: (values: CreateEventFormValues) =>
-      createEvent({
+    mutationFn: async (values: CreateEventFormValues) => {
+      let uploadedImageUrl: string | null = null;
+      if (selectedImageFile) {
+        uploadedImageUrl = await uploadEventImageToCloudinary(selectedImageFile);
+      }
+
+      return createEvent({
         venueId: values.venueId,
         title: values.title,
         category: values.category,
         description: values.description,
-        imageUrl: values.imageUrl ? values.imageUrl : null,
+        imageUrl: uploadedImageUrl,
         startsAt: new Date(values.startsAtLocal).toISOString(),
         endsAt: new Date(values.endsAtLocal).toISOString(),
-      }),
+      });
+    },
     onSuccess: (created) => {
-      setFeedback({ type: 'ok', text: `Draft event "${created.title}" created.` });
+      setFeedback({
+        type: 'ok',
+        text: `Draft event "${created.title}" created. Open My All Events to configure pricing, seats, and publish.`,
+      });
       eventForm.reset();
+      if (imagePreviewUrl) {
+        URL.revokeObjectURL(imagePreviewUrl);
+      }
+      setSelectedImageFile(null);
+      setImagePreviewUrl(null);
+      setFileInputKey((k) => k + 1);
       void queryClient.invalidateQueries({ queryKey: ['organizer-events'] });
     },
     onError: (err) => {
-      setFeedback({
-        type: 'err',
-        text: err instanceof ApiClientError ? err.message : 'Failed to create event.',
-      });
+      const text =
+        err instanceof ApiClientError
+          ? formatApiError(err, 'Failed to create event.')
+          : err instanceof Error
+            ? err.message
+            : 'Failed to create event.';
+      setFeedback({ type: 'err', text });
     },
   });
 
-  const publishMutation = useMutation({
-    mutationFn: (id: string) => publishEvent(id),
-    onSuccess: (published) => {
-      setFeedback({ type: 'ok', text: `Event "${published.title}" is now PUBLISHED.` });
-      void queryClient.invalidateQueries({ queryKey: ['organizer-events'] });
-      void queryClient.invalidateQueries({ queryKey: ['public-events'] });
-      void queryClient.invalidateQueries({ queryKey: ['event-seats', published.id] });
+  const deleteVenueMutation = useMutation({
+    mutationFn: deleteVenue,
+    onSuccess: ({ deletedId }) => {
+      setFeedback({ type: 'ok', text: 'Venue removed successfully.' });
+      if (selectedVenueForSeats === deletedId) {
+        setSelectedVenueForSeats('');
+      }
+      if (eventForm.getValues('venueId') === deletedId) {
+        eventForm.setValue('venueId', '');
+      }
+      void queryClient.invalidateQueries({ queryKey: ['organizer-venues'] });
     },
     onError: (err) => {
       setFeedback({
         type: 'err',
-        text: err instanceof ApiClientError ? err.message : 'Failed to publish event.',
-      });
-    },
-  });
-
-  const cancelMutation = useMutation({
-    mutationFn: cancelEvent,
-    onSuccess: (cancelled) => {
-      setFeedback({ type: 'ok', text: `Event "${cancelled.title}" was cancelled.` });
-      void queryClient.invalidateQueries({ queryKey: ['organizer-events'] });
-      void queryClient.invalidateQueries({ queryKey: ['public-events'] });
-    },
-    onError: (err) => {
-      setFeedback({
-        type: 'err',
-        text: err instanceof ApiClientError ? err.message : 'Failed to cancel event.',
+        text: formatApiError(err, 'Failed to delete venue.'),
       });
     },
   });
@@ -179,8 +197,9 @@ export default function OrganizerPage() {
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-amber-900">
           <h1 className="text-lg font-bold">Organizer Access Required</h1>
           <p className="mt-1 text-sm">
-            Your account role is <strong>{user?.role ?? 'GUEST'}</strong>. Only ORGANIZER or ADMIN
-            accounts can manage venues and events.
+            Your account role is <strong>{user?.role ?? 'GUEST'}</strong>. Only dedicated ORGANIZER
+            accounts can create or manage venues and events. Administrators manage platform
+            approvals, moderation, and analytics at /admin.
           </p>
         </div>
       </main>
@@ -188,15 +207,30 @@ export default function OrganizerPage() {
   }
 
   const venues = venuesQuery.data?.venues ?? [];
-  const events = eventsQuery.data?.events ?? [];
 
   return (
     <main className="mx-auto max-w-5xl space-y-8 px-6 py-10">
-      <header>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Organizer Workspace</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Manage your venues, physical seating layouts, and event publishing lifecycle.
-        </p>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Add Events</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Create your venues, configure seating layouts, and add new draft events.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/organizer/events"
+            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            My All Events
+          </Link>
+          <Link
+            href="/organizer/revenue"
+            className="rounded-lg bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+          >
+            Revenue
+          </Link>
+        </div>
       </header>
 
       {feedback && (
@@ -348,6 +382,45 @@ export default function OrganizerPage() {
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900">My Venues ({venues.length})</h2>
+        {venues.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-600">You have not created any venues yet.</p>
+        ) : (
+          <div className="mt-3 divide-y divide-slate-100">
+            {venues.map((v) => (
+              <div
+                key={v.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">{v.name}</p>
+                  <p className="text-xs text-slate-500">
+                    {v.address}, {v.city} · {v.seatCount ?? 0}/{v.totalCapacity} seats configured
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={deleteVenueMutation.isPending}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `Delete venue "${v.name}"? This is only allowed if no events exist at this venue.`,
+                      )
+                    ) {
+                      deleteVenueMutation.mutate(v.id);
+                    }
+                  }}
+                  className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                >
+                  Delete
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Create Draft Event</h2>
         <form
           onSubmit={(e) => void eventForm.handleSubmit((v) => createEventMutation.mutate(v))(e)}
@@ -401,7 +474,7 @@ export default function OrganizerPage() {
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs text-slate-500">Starts At</label>
               <input
@@ -409,6 +482,11 @@ export default function OrganizerPage() {
                 {...eventForm.register('startsAtLocal')}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+              {eventForm.formState.errors.startsAtLocal && (
+                <p className="mt-1 text-xs text-rose-600">
+                  {eventForm.formState.errors.startsAtLocal.message}
+                </p>
+              )}
             </div>
             <div>
               <label className="block text-xs text-slate-500">Ends At</label>
@@ -423,15 +501,67 @@ export default function OrganizerPage() {
                 </p>
               )}
             </div>
-            <div>
-              <label className="block text-xs text-slate-500">Cover Image URL (optional)</label>
-              <input
-                type="url"
-                placeholder="https://..."
-                {...eventForm.register('imageUrl')}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+          </div>
+
+          <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-700">
+                  Event Poster Image (Optional)
+                </label>
+                <p className="text-xs text-slate-500">
+                  Choose a JPG, PNG, or WebP file (up to 5 MB). It uploads automatically when you
+                  click Create draft event.
+                </p>
+                <input
+                  key={fileInputKey}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    if (imagePreviewUrl) {
+                      URL.revokeObjectURL(imagePreviewUrl);
+                    }
+                    setSelectedImageFile(file);
+                    setImagePreviewUrl(file ? URL.createObjectURL(file) : null);
+                  }}
+                  className="mt-1 block text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                />
+              </div>
+
+              {selectedImageFile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (imagePreviewUrl) {
+                      URL.revokeObjectURL(imagePreviewUrl);
+                    }
+                    setSelectedImageFile(null);
+                    setImagePreviewUrl(null);
+                    setFileInputKey((k) => k + 1);
+                  }}
+                  className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  Remove image
+                </button>
+              )}
             </div>
+
+            {imagePreviewUrl && selectedImageFile && (
+              <div className="mt-3 flex items-center gap-3">
+                <img
+                  src={imagePreviewUrl}
+                  alt="Selected event poster preview"
+                  className="h-20 w-32 rounded-md border border-slate-200 object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-slate-800">{selectedImageFile.name}</p>
+                  <p className="text-xs text-slate-500">
+                    {(selectedImageFile.size / 1024).toFixed(0)} KB · Ready to upload on submit
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           <div>
@@ -456,78 +586,6 @@ export default function OrganizerPage() {
             {createEventMutation.isPending ? 'Saving draft...' : 'Create draft event'}
           </button>
         </form>
-      </section>
-
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">My Events ({events.length})</h2>
-        {events.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-600">You have not created any events yet.</p>
-        ) : (
-          <div className="mt-4 divide-y divide-slate-100">
-            {events.map((evt) => {
-              const isExpanded = expandedEventId === evt.id;
-              return (
-                <div key={evt.id} className="py-4 first:pt-0 last:pb-0">
-                  <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-slate-900">{evt.title}</span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            evt.status === EventStatus.PUBLISHED
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : evt.status === EventStatus.CANCELLED
-                                ? 'bg-rose-50 text-rose-700'
-                                : 'bg-amber-50 text-amber-800'
-                          }`}
-                        >
-                          {evt.status}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500">
-                        {evt.venue?.name} ({evt.venue?.city}) ·{' '}
-                        {new Date(evt.startsAt).toLocaleString()}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedEventId((current) => (current === evt.id ? null : evt.id))
-                        }
-                        className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                      >
-                        {isExpanded ? 'Hide pricing & seats' : 'Pricing & seats'}
-                      </button>
-
-                      {evt.status === EventStatus.DRAFT && (
-                        <button
-                          type="button"
-                          onClick={() => publishMutation.mutate(evt.id)}
-                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                        >
-                          Publish
-                        </button>
-                      )}
-                      {evt.status !== EventStatus.CANCELLED && (
-                        <button
-                          type="button"
-                          onClick={() => cancelMutation.mutate(evt.id)}
-                          className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                        >
-                          Cancel
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {isExpanded && <OrganizerInventoryPanel event={evt} onFeedback={setFeedback} />}
-                </div>
-              );
-            })}
-          </div>
-        )}
       </section>
     </main>
   );

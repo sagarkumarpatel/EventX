@@ -20,6 +20,7 @@ export enum SeatStatus {
 export enum BookingStatus {
   PENDING_PAYMENT = 'PENDING_PAYMENT',
   CONFIRMED = 'CONFIRMED',
+  REFUND_PENDING = 'REFUND_PENDING',
   CANCELLED = 'CANCELLED',
   EXPIRED = 'EXPIRED',
 }
@@ -29,7 +30,9 @@ export enum PaymentStatus {
   PROCESSING = 'PROCESSING',
   SUCCEEDED = 'SUCCEEDED',
   FAILED = 'FAILED',
+  REFUND_PENDING = 'REFUND_PENDING',
   REFUNDED = 'REFUNDED',
+  REFUND_FAILED = 'REFUND_FAILED',
 }
 
 export enum OutboxStatus {
@@ -46,4 +49,16 @@ export enum NotificationStatus {
 
 export enum NotificationChannel {
   EMAIL = 'EMAIL',
+}
+
+export enum OrganizerApplicationStatus {
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+}
+
+export enum EventCancellationRequestStatus {
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
 }

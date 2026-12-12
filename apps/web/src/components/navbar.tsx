@@ -1,16 +1,48 @@
 'use client';
 
-import { UserRole } from '@eventx/shared-types';
+import { OrganizerApplicationStatus, UserRole } from '@eventx/shared-types';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { fetchAdminOrganizerApplications } from '@/lib/organizer-applications-api';
 import { useAuth } from '@/providers/auth-provider';
 
 export function Navbar() {
   const router = useRouter();
   const { user, status, isAuthenticated, logout } = useAuth();
-  const canOrganize =
-    isAuthenticated && (user?.role === UserRole.ORGANIZER || user?.role === UserRole.ADMIN);
+  const canOrganize = isAuthenticated && user?.role === UserRole.ORGANIZER;
   const isAdmin = isAuthenticated && user?.role === UserRole.ADMIN;
+  const [pendingRequests, setPendingRequests] = useState(0);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setPendingRequests(0);
+      return;
+    }
+
+    let cancelled = false;
+    async function loadPendingCount() {
+      try {
+        const res = await fetchAdminOrganizerApplications({
+          status: OrganizerApplicationStatus.PENDING,
+          page: 1,
+          limit: 1,
+        });
+        if (!cancelled) {
+          setPendingRequests(res.meta?.totalItems ?? res.applications.length);
+        }
+      } catch {
+        // Ignore transient nav badge poll failures
+      }
+    }
+
+    void loadPendingCount();
+    const timer = setInterval(() => void loadPendingCount(), 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isAdmin]);
 
   async function handleLogout() {
     await logout();
@@ -30,9 +62,11 @@ export function Navbar() {
             </Link>
             {isAuthenticated && (
               <>
-                <Link href="/bookings" className="transition hover:text-slate-900">
-                  My Bookings
-                </Link>
+                {!isAdmin && (
+                  <Link href="/bookings" className="transition hover:text-slate-900">
+                    My Bookings
+                  </Link>
+                )}
                 <Link href="/payments" className="transition hover:text-slate-900">
                   Payments
                 </Link>
@@ -41,18 +75,44 @@ export function Navbar() {
                 </Link>
               </>
             )}
-            {canOrganize && (
-              <Link href="/organizer" className="transition hover:text-slate-900">
-                Organizer
+            {isAuthenticated && user?.role === UserRole.CUSTOMER && (
+              <Link
+                href="/become-organizer"
+                className="font-medium text-indigo-600 transition hover:text-indigo-700"
+              >
+                Become Organizer
               </Link>
             )}
+            {canOrganize && (
+              <>
+                <Link href="/organizer" className="transition hover:text-slate-900">
+                  Add Events
+                </Link>
+                <Link href="/organizer/events" className="transition hover:text-slate-900">
+                  My All Events
+                </Link>
+                <Link href="/organizer/revenue" className="transition hover:text-slate-900">
+                  Revenue
+                </Link>
+              </>
+            )}
             {isAdmin && (
-              <Link
-                href="/admin"
-                className="font-semibold text-indigo-600 transition hover:text-indigo-700"
-              >
-                Admin
-              </Link>
+              <span className="inline-flex items-center gap-1">
+                <Link
+                  href="/admin"
+                  className="font-semibold text-indigo-600 transition hover:text-indigo-700"
+                >
+                  Admin
+                </Link>
+                {pendingRequests > 0 && (
+                  <span
+                    title={`${pendingRequests} pending organizer onboarding request(s)`}
+                    className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800"
+                  >
+                    {pendingRequests}
+                  </span>
+                )}
+              </span>
             )}
             {isAuthenticated && (
               <Link href="/profile" className="transition hover:text-slate-900">

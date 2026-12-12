@@ -96,10 +96,13 @@ describe('Admin Module Integration (PostgreSQL + Redis)', () => {
       });
     }
     if (createdBookingIds.length > 0) {
+      await prisma.outboxEvent.deleteMany({ where: { aggregateId: { in: createdBookingIds } } });
+      await prisma.payment.deleteMany({ where: { bookingId: { in: createdBookingIds } } });
       await prisma.bookingItem.deleteMany({ where: { bookingId: { in: createdBookingIds } } });
       await prisma.booking.deleteMany({ where: { id: { in: createdBookingIds } } });
     }
     if (createdEventIds.length > 0) {
+      await prisma.notification.deleteMany({ where: { eventId: { in: createdEventIds } } });
       await prisma.eventSeat.deleteMany({ where: { eventId: { in: createdEventIds } } });
       await prisma.eventPricingTier.deleteMany({ where: { eventId: { in: createdEventIds } } });
       await prisma.event.deleteMany({ where: { id: { in: createdEventIds } } });
@@ -400,5 +403,517 @@ describe('Admin Module Integration (PostgreSQL + Redis)', () => {
     expect(
       (auditRes.body.data as Array<{ targetId: string }>).some((l) => l.targetId === event.id),
     ).toBe(true);
+  });
+
+  it('auto-cancels active events & invalidates cache when suspending an organizer, and exposes paid bookings for refunds', async () => {
+    const redis = createRedisClient(testEnv.REDIS_URL, createLogger('silent'));
+    redisClientsToClose.push(redis);
+    await redis.connect();
+
+    const app = createApp({ env: testEnv, prisma, redis });
+    const admin = await createAccountWithRole(PrismaUserRole.ADMIN);
+    const organizer = await createAccountWithRole(PrismaUserRole.ORGANIZER);
+    const customer = await createAccountWithRole(PrismaUserRole.CUSTOMER);
+
+    const venue = await prisma.venue.create({
+      data: {
+        ownerId: organizer.userId,
+        name: `SuspendVenue ${crypto.randomUUID().slice(0, 6)}`,
+        city: 'Delhi',
+        address: '10 Connaught Place',
+        totalCapacity: 2,
+      },
+    });
+    createdVenueIds.push(venue.id);
+
+    const venueSeat = await prisma.venueSeat.create({
+      data: {
+        venueId: venue.id,
+        section: 'VIP',
+        rowLabel: '1',
+        seatNumber: '1',
+        seatCategory: 'VIP',
+      },
+    });
+
+    const startsAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
+    const endsAt = new Date(startsAt.getTime() + 2 * 60 * 60 * 1000);
+    const publishedEvent = await prisma.event.create({
+      data: {
+        organizerId: organizer.userId,
+        venueId: venue.id,
+        title: `SuspendedOrgShow ${crypto.randomUUID().slice(0, 6)}`,
+        slug: `suspended-org-show-${crypto.randomUUID().slice(0, 8)}`,
+        description: 'Event expected to auto-cancel on organizer suspension.',
+        category: 'Concert',
+        status: PrismaEventStatus.PUBLISHED,
+        startsAt,
+        endsAt,
+      },
+    });
+    createdEventIds.push(publishedEvent.id);
+
+    const eventSeat = await prisma.eventSeat.create({
+      data: {
+        eventId: publishedEvent.id,
+        venueSeatId: venueSeat.id,
+        status: PrismaSeatStatus.BOOKED,
+        priceMinor: 7500,
+        currency: 'USD',
+      },
+    });
+
+    const booking = await prisma.booking.create({
+      data: {
+        userId: customer.userId,
+        eventId: publishedEvent.id,
+        status: PrismaBookingStatus.CONFIRMED,
+        totalMinor: 7500,
+        currency: 'USD',
+        expiresAt: new Date(Date.now() + 600_000),
+        confirmedAt: new Date(),
+      },
+    });
+    createdBookingIds.push(booking.id);
+
+    await prisma.bookingItem.create({
+      data: {
+        bookingId: booking.id,
+        eventSeatId: eventSeat.id,
+        unitPriceMinor: 7500,
+        currency: 'USD',
+      },
+    });
+
+    const payment = await prisma.payment.create({
+      data: {
+        bookingId: booking.id,
+        userId: customer.userId,
+        provider: 'sandbox',
+        providerOrderId: `ord-${crypto.randomUUID()}`,
+        providerPaymentId: `pay-${crypto.randomUUID()}`,
+        status: 'SUCCEEDED',
+        amountMinor: 7500,
+        currency: 'USD',
+        succeededAt: new Date(),
+      },
+    });
+
+    // Warm Redis cache for the published event
+    const preSuspend = await request(app).get(`/api/v1/events/${publishedEvent.id}`);
+    expect(preSuspend.status).toBe(200);
+
+    // Suspend organizer -> auto-cancels active events & invalidates cache
+    const suspendRes = await request(app)
+      .patch(`/api/v1/admin/users/${organizer.userId}`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ isActive: false, reason: 'Fraud policy breach' });
+    expect(suspendRes.status).toBe(200);
+    expect(suspendRes.body.data.isActive).toBe(false);
+
+    const dbEvent = await prisma.event.findUniqueOrThrow({ where: { id: publishedEvent.id } });
+    expect(dbEvent.status).toBe(PrismaEventStatus.CANCELLED);
+
+    const postSuspendPublic = await request(app).get(`/api/v1/events/${publishedEvent.id}`);
+    expect(postSuspendPublic.status).toBe(404);
+
+    // Admin sees paid bookings on cancelled event with latestPayment ready for refund
+    const paidCancelledRes = await request(app)
+      .get(
+        `/api/v1/admin/bookings?eventId=${publishedEvent.id}&eventStatus=CANCELLED&status=CONFIRMED`,
+      )
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(paidCancelledRes.status).toBe(200);
+    expect(paidCancelledRes.body.data).toHaveLength(1);
+    expect(paidCancelledRes.body.data[0]).toMatchObject({
+      id: booking.id,
+      userEmail: customer.email,
+      eventStatus: 'CANCELLED',
+      status: 'CONFIRMED',
+      latestPayment: {
+        id: payment.id,
+        status: 'SUCCEEDED',
+        amountMinor: 7500,
+      },
+    });
+  });
+
+  it('provides strictly event-scoped overview, payments, refunds, and notifications to ADMIN', async () => {
+    const app = createApp({ env: testEnv, prisma });
+    const admin = await createAccountWithRole(PrismaUserRole.ADMIN);
+    const organizer = await createAccountWithRole(PrismaUserRole.ORGANIZER);
+    const customer = await createAccountWithRole(PrismaUserRole.CUSTOMER);
+
+    const venue = await prisma.venue.create({
+      data: {
+        ownerId: organizer.userId,
+        name: 'Scoped Admin Venue',
+        city: 'Austin',
+        address: '200 Congress Ave',
+        totalCapacity: 50,
+      },
+    });
+    createdVenueIds.push(venue.id);
+
+    const event1 = await prisma.event.create({
+      data: {
+        organizerId: organizer.userId,
+        venueId: venue.id,
+        title: 'Event One Payments',
+        slug: `event-one-${crypto.randomBytes(3).toString('hex')}`,
+        description: 'Event one for admin scoping test.',
+        category: 'Concert',
+        status: PrismaEventStatus.PUBLISHED,
+        startsAt: new Date(Date.now() + 24 * 3600_000),
+        endsAt: new Date(Date.now() + 27 * 3600_000),
+      },
+    });
+    const event2 = await prisma.event.create({
+      data: {
+        organizerId: organizer.userId,
+        venueId: venue.id,
+        title: 'Event Two Payments',
+        slug: `event-two-${crypto.randomBytes(3).toString('hex')}`,
+        description: 'Event two for admin scoping test.',
+        category: 'Concert',
+        status: PrismaEventStatus.PUBLISHED,
+        startsAt: new Date(Date.now() + 48 * 3600_000),
+        endsAt: new Date(Date.now() + 51 * 3600_000),
+      },
+    });
+    createdEventIds.push(event1.id, event2.id);
+
+    const booking1 = await prisma.booking.create({
+      data: {
+        userId: customer.userId,
+        eventId: event1.id,
+        status: PrismaBookingStatus.CONFIRMED,
+        totalMinor: 5000,
+        currency: 'USD',
+        expiresAt: new Date(Date.now() + 600_000),
+        confirmedAt: new Date(),
+      },
+    });
+    const booking2 = await prisma.booking.create({
+      data: {
+        userId: customer.userId,
+        eventId: event2.id,
+        status: PrismaBookingStatus.CONFIRMED,
+        totalMinor: 9000,
+        currency: 'USD',
+        expiresAt: new Date(Date.now() + 600_000),
+        confirmedAt: new Date(),
+      },
+    });
+    createdBookingIds.push(booking1.id, booking2.id);
+
+    await prisma.payment.create({
+      data: {
+        bookingId: booking1.id,
+        userId: customer.userId,
+        provider: 'sandbox',
+        providerOrderId: `ord_e1_${crypto.randomBytes(4).toString('hex')}`,
+        providerPaymentId: `pay_e1_${crypto.randomBytes(4).toString('hex')}`,
+        status: 'SUCCEEDED',
+        amountMinor: 5000,
+        currency: 'USD',
+        succeededAt: new Date(),
+      },
+    });
+    await prisma.payment.create({
+      data: {
+        bookingId: booking2.id,
+        userId: customer.userId,
+        provider: 'sandbox',
+        providerOrderId: `ord_e2_${crypto.randomBytes(4).toString('hex')}`,
+        providerPaymentId: `pay_e2_${crypto.randomBytes(4).toString('hex')}`,
+        status: 'REFUNDED',
+        amountMinor: 9000,
+        refundedMinor: 9000,
+        currency: 'USD',
+        refundedAt: new Date(),
+      },
+    });
+
+    await prisma.notification.create({
+      data: {
+        outboxEventId: crypto.randomUUID(),
+        userId: customer.userId,
+        eventId: event1.id,
+        recipientEmail: customer.email,
+        eventType: 'booking.confirmed',
+        subject: 'Event One Confirmed',
+        body: 'Event one confirmed',
+        status: 'SENT',
+        sentAt: new Date(),
+      },
+    });
+    await prisma.notification.create({
+      data: {
+        outboxEventId: crypto.randomUUID(),
+        userId: customer.userId,
+        eventId: event2.id,
+        recipientEmail: customer.email,
+        eventType: 'payment.refunded',
+        subject: 'Event Two Refunded',
+        body: 'Event two refunded',
+        status: 'SENT',
+        sentAt: new Date(),
+      },
+    });
+
+    // Non-admin blocked
+    const custPayments = await request(app)
+      .get('/api/v1/admin/payments')
+      .set('Authorization', `Bearer ${customer.token}`);
+    expect(custPayments.status).toBe(403);
+
+    // Event 1 overview
+    const overview1 = await request(app)
+      .get(`/api/v1/admin/events/${event1.id}/overview`)
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(overview1.status).toBe(200);
+    expect(overview1.body.data.paymentTotals).toMatchObject({
+      successfulCount: 1,
+      grossCollectedMinor: 5000,
+      totalRefundedMinor: 0,
+      netCollectedMinor: 5000,
+    });
+    expect(overview1.body.data.notificationCount).toBe(1);
+
+    // Event 1 payments strictly scoped to event1
+    const pay1 = await request(app)
+      .get(`/api/v1/admin/payments?eventId=${event1.id}`)
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(pay1.status).toBe(200);
+    expect(pay1.body.data.payments).toHaveLength(1);
+    expect(pay1.body.data.payments[0].eventId).toBe(event1.id);
+
+    // Event 1 notifications strictly scoped to event1 (no mixing with event2)
+    const notif1 = await request(app)
+      .get(`/api/v1/admin/notifications?eventId=${event1.id}`)
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(notif1.status).toBe(200);
+    expect(notif1.body.data).toHaveLength(1);
+    expect(notif1.body.data[0].eventId).toBe(event1.id);
+    expect(notif1.body.data[0].subject).toBe('Event One Confirmed');
+  });
+
+  it('lists expired/published/cancelled events and enforces financial clearance on ADMIN event deletion', async () => {
+    const app = createApp({ env: testEnv, prisma });
+    const admin = await createAccountWithRole(PrismaUserRole.ADMIN);
+    const organizer = await createAccountWithRole(PrismaUserRole.ORGANIZER);
+    const customer = await createAccountWithRole(PrismaUserRole.CUSTOMER);
+
+    const venue = await prisma.venue.create({
+      data: {
+        ownerId: organizer.userId,
+        name: 'Delete Check Venue',
+        city: 'Mumbai',
+        address: '1 Marine Drive',
+        totalCapacity: 50,
+      },
+    });
+    createdVenueIds.push(venue.id);
+
+    const activeEvent = await prisma.event.create({
+      data: {
+        organizerId: organizer.userId,
+        venueId: venue.id,
+        title: 'Active Future Event',
+        slug: `active-fut-${crypto.randomBytes(3).toString('hex')}`,
+        description: 'Active event that cannot be deleted directly.',
+        category: 'Concert',
+        status: PrismaEventStatus.PUBLISHED,
+        startsAt: new Date(Date.now() + 24 * 3600_000),
+        endsAt: new Date(Date.now() + 27 * 3600_000),
+      },
+    });
+
+    const expiredEvent = await prisma.event.create({
+      data: {
+        organizerId: organizer.userId,
+        venueId: venue.id,
+        title: 'Expired Past Event',
+        slug: `expired-past-${crypto.randomBytes(3).toString('hex')}`,
+        description: 'Expired event ready for admin listing and deletion.',
+        category: 'Concert',
+        status: PrismaEventStatus.PUBLISHED,
+        startsAt: new Date(Date.now() - 48 * 3600_000),
+        endsAt: new Date(Date.now() - 24 * 3600_000),
+      },
+    });
+
+    const cancelledPendingRefundEvent = await prisma.event.create({
+      data: {
+        organizerId: organizer.userId,
+        venueId: venue.id,
+        title: 'Cancelled Pending Refund Event',
+        slug: `cancel-pend-${crypto.randomBytes(3).toString('hex')}`,
+        description: 'Cancelled event with unresolved refund.',
+        category: 'Concert',
+        status: PrismaEventStatus.CANCELLED,
+        startsAt: new Date(Date.now() + 24 * 3600_000),
+        endsAt: new Date(Date.now() + 27 * 3600_000),
+      },
+    });
+    createdEventIds.push(activeEvent.id, expiredEvent.id, cancelledPendingRefundEvent.id);
+
+    const booking = await prisma.booking.create({
+      data: {
+        userId: customer.userId,
+        eventId: cancelledPendingRefundEvent.id,
+        status: PrismaBookingStatus.REFUND_PENDING,
+        totalMinor: 4000,
+        currency: 'USD',
+        expiresAt: new Date(Date.now() + 600_000),
+      },
+    });
+    createdBookingIds.push(booking.id);
+
+    const payment = await prisma.payment.create({
+      data: {
+        bookingId: booking.id,
+        userId: customer.userId,
+        provider: 'sandbox',
+        providerOrderId: `ord_del_${crypto.randomBytes(4).toString('hex')}`,
+        providerPaymentId: `pay_del_${crypto.randomBytes(4).toString('hex')}`,
+        status: 'REFUND_PENDING',
+        amountMinor: 4000,
+        currency: 'USD',
+      },
+    });
+
+    // Admin filter by EXPIRED returns expiredEvent with isExpired: true
+    const expiredList = await request(app)
+      .get('/api/v1/admin/events?status=EXPIRED')
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(expiredList.status).toBe(200);
+    const foundExpired = expiredList.body.data.find(
+      (e: { id: string }) => e.id === expiredEvent.id,
+    );
+    expect(foundExpired).toMatchObject({ id: expiredEvent.id, isExpired: true });
+
+    // Organizer cannot delete events (403)
+    const orgDeleteRes = await request(app)
+      .delete(`/api/v1/admin/events/${expiredEvent.id}`)
+      .set('Authorization', `Bearer ${organizer.token}`);
+    expect(orgDeleteRes.status).toBe(403);
+
+    // 1. Gateway failure leaves deletion pending (REFUND_FAILED) and disables new bookings
+    const failingApp = createApp({
+      env: testEnv,
+      prisma,
+      paymentProvider: {
+        providerName: 'mock-failing',
+        createOrder: async () => ({
+          providerOrderId: 'o1',
+          providerPaymentId: 'p1',
+          status: 'PENDING',
+          checkoutUrl: 'http://localhost',
+        }),
+        verifyWebhookSignature: () => {},
+        parseWebhookEvent: () => {
+          throw new Error('not used');
+        },
+        verifyPaymentWithProvider: async () => ({
+          status: 'PENDING',
+          providerOrderId: 'o1',
+          providerPaymentId: 'p1',
+          amountMinor: 4000,
+          currency: 'USD',
+        }),
+        refundPayment: async () => {
+          throw new Error('Gateway timeout');
+        },
+      },
+    });
+
+    const pendingDeleteRes = await request(failingApp)
+      .delete(`/api/v1/admin/events/${cancelledPendingRefundEvent.id}`)
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(pendingDeleteRes.status).toBe(200);
+    expect(pendingDeleteRes.body.data).toMatchObject({
+      deletedId: cancelledPendingRefundEvent.id,
+      deleted: false,
+      deletionStatus: 'DELETION_PENDING_REFUNDS',
+      refundFailedCount: 1,
+    });
+
+    const failedPayment = await prisma.payment.findUnique({ where: { id: payment.id } });
+    expect(failedPayment?.status).toBe('REFUND_FAILED');
+
+    // 2. Retrying deletion with healthy gateway settles REFUND_FAILED -> REFUNDED and finalizes deletion
+    const retryDeleteRes = await request(app)
+      .delete(`/api/v1/admin/events/${cancelledPendingRefundEvent.id}`)
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(retryDeleteRes.status).toBe(200);
+    expect(retryDeleteRes.body.data).toMatchObject({
+      deletedId: cancelledPendingRefundEvent.id,
+      deleted: true,
+      deletionStatus: 'DELETED',
+      refundedCount: 1,
+      refundPendingCount: 0,
+      refundFailedCount: 0,
+    });
+
+    // 3. Admin permanently deletes active PUBLISHED event with CONFIRMED paid booking -> auto-refunds & archives
+    const activeBooking = await prisma.booking.create({
+      data: {
+        userId: customer.userId,
+        eventId: activeEvent.id,
+        status: PrismaBookingStatus.CONFIRMED,
+        totalMinor: 6000,
+        currency: 'USD',
+        expiresAt: new Date(Date.now() + 600_000),
+        confirmedAt: new Date(),
+      },
+    });
+    createdBookingIds.push(activeBooking.id);
+
+    const activePayment = await prisma.payment.create({
+      data: {
+        bookingId: activeBooking.id,
+        userId: customer.userId,
+        provider: 'sandbox',
+        providerOrderId: `ord_act_${crypto.randomBytes(4).toString('hex')}`,
+        providerPaymentId: `pay_act_${crypto.randomBytes(4).toString('hex')}`,
+        status: 'SUCCEEDED',
+        amountMinor: 6000,
+        currency: 'USD',
+        succeededAt: new Date(),
+      },
+    });
+
+    const activeDeleteRes = await request(app)
+      .delete(`/api/v1/admin/events/${activeEvent.id}`)
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(activeDeleteRes.status).toBe(200);
+    expect(activeDeleteRes.body.data).toMatchObject({
+      deletedId: activeEvent.id,
+      deleted: true,
+      deletionStatus: 'DELETED',
+      refundedCount: 1,
+    });
+
+    // Financial records, notifications, & audit log are preserved
+    const preservedPayment = await prisma.payment.findUnique({ where: { id: activePayment.id } });
+    expect(preservedPayment?.status).toBe('REFUNDED');
+    const deleteAudit = await prisma.auditLog.findFirst({
+      where: { targetId: activeEvent.id, action: 'ADMIN_EVENT_DELETED' },
+    });
+    expect(deleteAudit).not.toBeNull();
+    const outbox = await prisma.outboxEvent.findMany({
+      where: { aggregateId: { in: [activeBooking.id, activePayment.id] } },
+      select: { eventType: true },
+    });
+    expect(outbox.map((o) => o.eventType)).toContain('event.cancelled');
+    expect(outbox.map((o) => o.eventType)).toContain('payment.refunded');
+
+    // Archived event no longer appears in /admin/events or /events
+    const afterList = await request(app)
+      .get('/api/v1/admin/events')
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(afterList.body.data.some((e: { id: string }) => e.id === activeEvent.id)).toBe(false);
   });
 });

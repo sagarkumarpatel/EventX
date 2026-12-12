@@ -296,4 +296,182 @@ describe('Notifications Service & GET /api/v1/notifications (PostgreSQL)', () =>
       }),
     ).rejects.toThrow(NonRetryableNotificationError);
   });
+
+  it('isolates organizer notifications to their own events while keeping admin platform-wide', async () => {
+    const app = createApp({ env, prisma });
+    const [orgAId, orgBId, custId, adminId] = [
+      crypto.randomUUID(),
+      crypto.randomUUID(),
+      crypto.randomUUID(),
+      crypto.randomUUID(),
+    ];
+    const passwordHash = await hashPassword('NotifIsolation123!', env.BCRYPT_ROUNDS);
+
+    await prisma.user.createMany({
+      data: [
+        {
+          id: orgAId,
+          email: `notif-orga-${orgAId}@eventx.test`,
+          passwordHash,
+          fullName: 'Organizer A',
+          role: PrismaUserRole.ORGANIZER,
+        },
+        {
+          id: orgBId,
+          email: `notif-orgb-${orgBId}@eventx.test`,
+          passwordHash,
+          fullName: 'Organizer B',
+          role: PrismaUserRole.ORGANIZER,
+        },
+        {
+          id: custId,
+          email: `notif-cust-${custId}@eventx.test`,
+          passwordHash,
+          fullName: 'Customer',
+          role: PrismaUserRole.CUSTOMER,
+        },
+        {
+          id: adminId,
+          email: `notif-admin-${adminId}@eventx.test`,
+          passwordHash,
+          fullName: 'Admin',
+          role: PrismaUserRole.ADMIN,
+        },
+      ],
+    });
+    createdUserIds.push(orgAId, orgBId, custId, adminId);
+
+    const venueAId = crypto.randomUUID();
+    const venueBId = crypto.randomUUID();
+    await prisma.venue.createMany({
+      data: [
+        {
+          id: venueAId,
+          ownerId: orgAId,
+          name: 'Venue A',
+          city: 'Mumbai',
+          address: '1 Street',
+          totalCapacity: 50,
+        },
+        {
+          id: venueBId,
+          ownerId: orgBId,
+          name: 'Venue B',
+          city: 'Delhi',
+          address: '2 Street',
+          totalCapacity: 50,
+        },
+      ],
+    });
+
+    const eventAId = crypto.randomUUID();
+    const eventBId = crypto.randomUUID();
+    const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const endsAt = new Date(Date.now() + 26 * 60 * 60 * 1000);
+    await prisma.event.createMany({
+      data: [
+        {
+          id: eventAId,
+          organizerId: orgAId,
+          venueId: venueAId,
+          title: 'Org A Concert',
+          slug: `org-a-concert-${eventAId.slice(0, 8)}`,
+          description: 'Organizer A event',
+          category: 'Concert',
+          startsAt,
+          endsAt,
+        },
+        {
+          id: eventBId,
+          organizerId: orgBId,
+          venueId: venueBId,
+          title: 'Org B Concert',
+          slug: `org-b-concert-${eventBId.slice(0, 8)}`,
+          description: 'Organizer B event',
+          category: 'Concert',
+          startsAt,
+          endsAt,
+        },
+      ],
+    });
+
+    const notifAId = crypto.randomUUID();
+    const notifBId = crypto.randomUUID();
+    createdNotificationIds.push(notifAId, notifBId);
+
+    await prisma.notification.createMany({
+      data: [
+        {
+          id: notifAId,
+          outboxEventId: crypto.randomUUID(),
+          userId: custId,
+          eventId: eventAId,
+          recipientEmail: `notif-cust-${custId}@eventx.test`,
+          eventType: 'booking.confirmed',
+          subject: 'Booking confirmed for Org A Concert',
+          body: 'Ticket confirmed for Org A Concert',
+          status: PrismaNotificationStatus.SENT,
+        },
+        {
+          id: notifBId,
+          outboxEventId: crypto.randomUUID(),
+          userId: custId,
+          eventId: eventBId,
+          recipientEmail: `notif-cust-${custId}@eventx.test`,
+          eventType: 'booking.confirmed',
+          subject: 'Booking confirmed for Org B Concert',
+          body: 'Ticket confirmed for Org B Concert',
+          status: PrismaNotificationStatus.SENT,
+        },
+      ],
+    });
+
+    const orgAToken = signAccessToken(
+      { userId: orgAId, role: UserRole.ORGANIZER },
+      env.JWT_ACCESS_SECRET,
+      env.JWT_ACCESS_TTL,
+    );
+    const orgBToken = signAccessToken(
+      { userId: orgBId, role: UserRole.ORGANIZER },
+      env.JWT_ACCESS_SECRET,
+      env.JWT_ACCESS_TTL,
+    );
+    const adminToken = signAccessToken(
+      { userId: adminId, role: UserRole.ADMIN },
+      env.JWT_ACCESS_SECRET,
+      env.JWT_ACCESS_TTL,
+    );
+
+    const [resA, resB, resAdmin] = await Promise.all([
+      request(app)
+        .get('/api/v1/notifications?limit=50')
+        .set('Authorization', `Bearer ${orgAToken}`),
+      request(app)
+        .get('/api/v1/notifications?limit=50')
+        .set('Authorization', `Bearer ${orgBToken}`),
+      request(app)
+        .get('/api/v1/notifications?limit=50')
+        .set('Authorization', `Bearer ${adminToken}`),
+    ]);
+
+    expect(resA.status).toBe(200);
+    const idsA = (resA.body.data as NotificationDto[]).map((n) => n.id);
+    expect(idsA).toContain(notifAId);
+    expect(idsA).not.toContain(notifBId);
+
+    expect(resB.status).toBe(200);
+    const idsB = (resB.body.data as NotificationDto[]).map((n) => n.id);
+    expect(idsB).toContain(notifBId);
+    expect(idsB).not.toContain(notifAId);
+
+    expect(resAdmin.status).toBe(200);
+    const idsAdmin = (resAdmin.body.data as NotificationDto[]).map((n) => n.id);
+    expect(idsAdmin).toContain(notifAId);
+    expect(idsAdmin).toContain(notifBId);
+
+    // Cleanup events and venues created in this test
+    await prisma.notification.deleteMany({ where: { id: { in: [notifAId, notifBId] } } });
+    await prisma.event.deleteMany({ where: { id: { in: [eventAId, eventBId] } } });
+    await prisma.venue.deleteMany({ where: { id: { in: [venueAId, venueBId] } } });
+  });
 });

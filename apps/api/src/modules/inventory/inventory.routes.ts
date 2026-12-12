@@ -9,13 +9,13 @@ export function createInventoryRouter(
   optionalAuthenticate: RequestHandler,
 ): Router {
   const router = Router({ mergeParams: true });
-  const organizerOrAdmin = requireRole(UserRole.ORGANIZER, UserRole.ADMIN);
+  const organizerOnly = requireRole(UserRole.ORGANIZER);
 
   router.get('/pricing', optionalAuthenticate, controller.getPricing);
-  router.put('/pricing', authenticate, organizerOrAdmin, controller.setPricing);
+  router.put('/pricing', authenticate, organizerOnly, controller.setPricing);
 
   router.get('/seats', optionalAuthenticate, controller.getSeats);
-  router.patch('/seats/status', authenticate, organizerOrAdmin, controller.updateSeatStatus);
+  router.patch('/seats/status', authenticate, organizerOnly, controller.updateSeatStatus);
 
   return router;
 }

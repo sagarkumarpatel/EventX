@@ -10,6 +10,7 @@ export function toNotificationDto(record: PrismaNotification): NotificationDto {
     id: record.id,
     outboxEventId: record.outboxEventId,
     userId: record.userId,
+    eventId: record.eventId ?? null,
     recipientEmail: record.recipientEmail,
     eventType: record.eventType,
     channel: record.channel as unknown as NotificationChannel,
@@ -45,9 +46,13 @@ export function renderDomainNotificationEmail(params: {
   eventType:
     | 'booking.confirmed'
     | 'booking.expired'
+    | 'event.cancelled'
     | 'payment.succeeded'
     | 'payment.failed'
-    | 'payment.refunded';
+    | 'payment.refunded'
+    | 'payment.refund_failed'
+    | 'organizer_application.approved'
+    | 'organizer_application.rejected';
   recipientName: string;
   eventTitle?: string | null;
   payload: Record<string, unknown>;
@@ -76,6 +81,18 @@ export function renderDomainNotificationEmail(params: {
       return {
         subject: `Reservation Expired${eventLabel}`,
         body: `${greeting}\n\nYour temporary seat reservation (${bookingId})${eventLabel} totaling ${total} expired before payment completed, and the held seats have been released back to inventory.\n\nIf you still wish to attend, please start a new booking on EventX.`,
+      };
+    }
+
+    case 'event.cancelled': {
+      const total = formatMoney(params.payload.amountMinor, params.payload.currency);
+      const refundStatus =
+        typeof params.payload.refundStatus === 'string'
+          ? params.payload.refundStatus
+          : 'REFUND_PENDING';
+      return {
+        subject: `Event Cancelled${eventLabel}`,
+        body: `${greeting}\n\nWe are sorry to inform you that the event${eventLabel} has been cancelled by the organizer.\n\nYour booking (${bookingId}) totaling ${total} has been preserved in your EventX booking history with refund status: ${refundStatus}. Once the payment gateway confirms the refund, you will receive a confirmation email.\n\nThank you for your patience.`,
       };
     }
 
@@ -112,6 +129,50 @@ export function renderDomainNotificationEmail(params: {
       return {
         subject: `Refund Issued (${amount})${eventLabel}`,
         body: `${greeting}\n\nA refund of ${amount} for payment ${paymentId} (booking ${bookingId}${eventLabel}) has been issued. Reason: ${reason}.${lateNote}\n\nPlease allow a few business days for the funds to appear on your statement.`,
+      };
+    }
+
+    case 'payment.refund_failed': {
+      const amount = formatMoney(params.payload.amountMinor, params.payload.currency);
+      const reason =
+        typeof params.payload.reason === 'string' && params.payload.reason.length > 0
+          ? params.payload.reason
+          : 'The payment gateway was temporarily unavailable.';
+      return {
+        subject: `Refund Pending Retry (${amount})${eventLabel}`,
+        body: `${greeting}\n\nWe attempted to process your refund (${paymentId}) of ${amount} for booking ${bookingId}${eventLabel}, but encountered a gateway issue: ${reason}\n\nYour booking and payment records remain preserved, and our team will retry the refund safely.`,
+      };
+    }
+
+    case 'organizer_application.approved': {
+      const orgName =
+        typeof params.payload.organizationName === 'string' &&
+        params.payload.organizationName.length > 0
+          ? params.payload.organizationName
+          : 'your organization';
+      const note =
+        typeof params.payload.reviewNote === 'string' && params.payload.reviewNote.length > 0
+          ? `\n\nReviewer note: ${params.payload.reviewNote}`
+          : '';
+      return {
+        subject: `Organizer Application Approved (${orgName})`,
+        body: `${greeting}\n\nGreat news! Your EventX organizer onboarding request for "${orgName}" has been approved. Your account now has ORGANIZER access to create venues, configure seating layouts, and publish events.${note}\n\nWelcome to EventX Partners.`,
+      };
+    }
+
+    case 'organizer_application.rejected': {
+      const orgName =
+        typeof params.payload.organizationName === 'string' &&
+        params.payload.organizationName.length > 0
+          ? params.payload.organizationName
+          : 'your organization';
+      const reason =
+        typeof params.payload.reviewNote === 'string' && params.payload.reviewNote.length > 0
+          ? params.payload.reviewNote
+          : 'Additional verification details are required.';
+      return {
+        subject: `Organizer Application Update (${orgName})`,
+        body: `${greeting}\n\nYour EventX organizer onboarding request for "${orgName}" was not approved at this time.\n\nReason: ${reason}\n\nYou can update your organization details and submit a new application from your EventX profile.`,
       };
     }
   }

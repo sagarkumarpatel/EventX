@@ -55,7 +55,7 @@ describe('AnalyticsCacheCoordinator', () => {
         cancelledBookings: 1,
         expiredBookings: 0,
         totalSeatsBooked: 8,
-        byStatus: { PENDING_PAYMENT: 1, CONFIRMED: 3, CANCELLED: 1, EXPIRED: 0 },
+        byStatus: { PENDING_PAYMENT: 1, CONFIRMED: 3, REFUND_PENDING: 0, CANCELLED: 1, EXPIRED: 0 },
       },
       revenue: {
         grossRevenueMinor: 15000,

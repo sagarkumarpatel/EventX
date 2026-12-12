@@ -15,7 +15,7 @@ export interface AdminUpdateUserInput {
 }
 
 export interface AdminEventsFilter {
-  status?: EventStatus;
+  status?: EventStatus | 'EXPIRED';
   search?: string;
   organizerId?: string;
   page: number;
@@ -29,6 +29,7 @@ export interface AdminModerateEventInput {
 
 export interface AdminBookingsFilter {
   status?: BookingStatus;
+  eventStatus?: EventStatus;
   eventId?: string;
   userId?: string;
   from?: Date;

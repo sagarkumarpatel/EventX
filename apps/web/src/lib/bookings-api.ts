@@ -87,6 +87,8 @@ export function getBookingStatusBadgeClass(status: BookingStatus | string): stri
   switch (status) {
     case 'CONFIRMED':
       return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    case 'REFUND_PENDING':
+      return 'bg-orange-50 text-orange-800 border-orange-200';
     case 'PENDING_PAYMENT':
       return 'bg-amber-50 text-amber-800 border-amber-200';
     case 'EXPIRED':

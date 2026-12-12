@@ -8,15 +8,16 @@ export function createVenuesRouter(
   authenticate: RequestHandler,
 ): Router {
   const router = Router();
-  const organizerOrAdmin = requireRole(UserRole.ORGANIZER, UserRole.ADMIN);
+  const organizerOnly = requireRole(UserRole.ORGANIZER);
 
   router.get('/', controller.listPublic);
-  router.get('/mine', authenticate, organizerOrAdmin, controller.listMine);
+  router.get('/mine', authenticate, organizerOnly, controller.listMine);
   router.get('/:id', controller.getById);
 
-  router.post('/', authenticate, organizerOrAdmin, controller.create);
-  router.patch('/:id', authenticate, organizerOrAdmin, controller.update);
-  router.post('/:id/seats', authenticate, organizerOrAdmin, controller.addSeats);
+  router.post('/', authenticate, organizerOnly, controller.create);
+  router.patch('/:id', authenticate, organizerOnly, controller.update);
+  router.delete('/:id', authenticate, organizerOnly, controller.remove);
+  router.post('/:id/seats', authenticate, organizerOnly, controller.addSeats);
 
   return router;
 }

@@ -149,17 +149,18 @@ describe('SeatAvailabilityGrid component', () => {
     renderWithQuery(<SeatAvailabilityGrid eventId="evt-100" mode="customer" />);
 
     const seat1Btn = await screen.findByRole('button', {
-      name: /Section Main Row A Seat 1, STANDARD, \$25\.00, AVAILABLE/,
+      name: /Section Main Row A Seat 1, STANDARD, \$25\.00, Available/,
     });
     const seat2Btn = screen.getByRole('button', {
-      name: /Section Main Row A Seat 2, STANDARD, \$25\.00, AVAILABLE/,
+      name: /Section Main Row A Seat 2, STANDARD, \$25\.00, Available/,
     });
     const heldBtn = screen.getByRole('button', {
-      name: /Section Main Row A Seat 3, STANDARD, \$25\.00, HELD/,
+      name: /Section Main Row A Seat 3, STANDARD, \$25\.00, Unavailable/,
     });
     const bookedBtn = screen.getByRole('button', {
-      name: /Section Main Row A Seat 4, STANDARD, \$25\.00, BOOKED/,
+      name: /Section Main Row A Seat 4, STANDARD, \$25\.00, Booked/,
     });
+    expect(screen.queryByText(/held/i)).not.toBeInTheDocument();
 
     expect(seat1Btn).toBeEnabled();
     expect(heldBtn).toBeDisabled();

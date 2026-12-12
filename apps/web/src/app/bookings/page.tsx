@@ -96,6 +96,7 @@ export default function BookingsHistoryPage() {
           <option value="">All statuses</option>
           <option value={BookingStatus.PENDING_PAYMENT}>Pending Payment</option>
           <option value={BookingStatus.CONFIRMED}>Confirmed</option>
+          <option value={BookingStatus.REFUND_PENDING}>Refund Pending</option>
           <option value={BookingStatus.CANCELLED}>Cancelled</option>
           <option value={BookingStatus.EXPIRED}>Expired</option>
         </select>

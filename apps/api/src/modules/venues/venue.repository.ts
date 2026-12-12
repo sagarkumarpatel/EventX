@@ -65,6 +65,14 @@ export class VenueRepository {
     });
   }
 
+  public async countEventsForVenue(venueId: string): Promise<number> {
+    return this.prisma.event.count({ where: { venueId } });
+  }
+
+  public async deleteVenue(id: string): Promise<void> {
+    await this.prisma.venue.delete({ where: { id } });
+  }
+
   public async listVenues(params: {
     city?: string;
     ownerId?: string;

@@ -210,6 +210,7 @@ export class AnalyticsRepository {
     const bookingsByStatus: Record<BookingStatus, number> = {
       [BookingStatus.PENDING_PAYMENT]: 0,
       [BookingStatus.CONFIRMED]: 0,
+      [BookingStatus.REFUND_PENDING]: 0,
       [BookingStatus.CANCELLED]: 0,
       [BookingStatus.EXPIRED]: 0,
     };

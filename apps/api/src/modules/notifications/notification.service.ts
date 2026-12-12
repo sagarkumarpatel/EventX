@@ -45,6 +45,7 @@ export class NotificationService {
     const { items, total } = await this.notificationRepo.listNotifications({
       actorId: actor.id,
       isAdmin: actor.role === UserRole.ADMIN,
+      isOrganizer: actor.role === UserRole.ORGANIZER,
       query,
     });
 
@@ -91,6 +92,7 @@ export class NotificationService {
     const prepared = await this.notificationRepo.prepareDelivery({
       outboxEventId,
       userId: context.userId,
+      eventId: eventId ?? null,
       recipientEmail: context.recipientEmail,
       eventType,
       subject: rendered.subject,

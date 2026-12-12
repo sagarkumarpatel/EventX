@@ -121,4 +121,26 @@ export class VenueService {
       seats: result.seats.map(toVenueSeatDto),
     };
   }
+
+  public async deleteVenue(
+    actor: AuthenticatedUser,
+    venueId: string,
+  ): Promise<{ deletedId: string }> {
+    const existing = await this.venueRepo.findById(venueId);
+    if (!existing) {
+      throw new NotFoundError('Venue not found');
+    }
+
+    this.assertCanManageVenue(existing.ownerId, actor);
+
+    const eventCount = await this.venueRepo.countEventsForVenue(venueId);
+    if (eventCount > 0) {
+      throw new ConflictError(
+        'Cannot delete this venue because one or more events are already linked to it.',
+      );
+    }
+
+    await this.venueRepo.deleteVenue(venueId);
+    return { deletedId: venueId };
+  }
 }

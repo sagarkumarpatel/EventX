@@ -11,7 +11,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { setAccessToken } from '@/lib/api-client';
+import { refreshAccessTokenSingleFlight, setAccessToken } from '@/lib/api-client';
 import {
   fetchCurrentUser,
   loginUser,
@@ -91,6 +91,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProfile = useCallback(async (): Promise<UserProfile | null> => {
     try {
       const profile = await fetchCurrentUser();
+      if (user && profile.role !== user.role) {
+        await refreshAccessTokenSingleFlight();
+      }
       setUser(profile);
       setStatus('authenticated');
       return profile;
@@ -100,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus('unauthenticated');
       return null;
     }
-  }, []);
+  }, [user]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

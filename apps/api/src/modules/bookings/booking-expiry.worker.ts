@@ -1,4 +1,5 @@
 import type { Logger } from 'pino';
+import type { PaymentService } from '../payments/payment.service';
 import type { BookingRepository } from './booking.repository';
 import type { RedisHoldTracker } from './booking.types';
 
@@ -19,6 +20,7 @@ export class BookingExpiryWorker {
     private readonly config: BookingExpiryWorkerConfig,
     private readonly redis?: RedisHoldTracker,
     private readonly logger?: Logger,
+    private readonly paymentService?: PaymentService,
   ) {}
 
   public start(): void {
@@ -60,17 +62,42 @@ export class BookingExpiryWorker {
       let totalExpired = 0;
 
       try {
-        for (let batch = 0; batch < maxBatches; batch += 1) {
-          const expiredIds = await this.bookingRepo.expireStaleBookingsBatch(batchSize);
-          if (expiredIds.length === 0) {
-            break;
+        if (!this.paymentService) {
+          for (let batch = 0; batch < maxBatches; batch += 1) {
+            const expiredIds = await this.bookingRepo.expireStaleBookingsBatch(batchSize);
+            if (expiredIds.length === 0) {
+              break;
+            }
+
+            totalExpired += expiredIds.length;
+            await this.clearExpiredHoldKeys(expiredIds);
+
+            if (expiredIds.length < batchSize) {
+              break;
+            }
+          }
+        } else {
+          const candidates = await this.bookingRepo.findStalePendingBookingsWithPayment(batchSize);
+          const expiredIds: string[] = [];
+
+          for (const candidate of candidates) {
+            const payment = candidate.latestPayment;
+            if (payment && (payment.status === 'PENDING' || payment.status === 'PROCESSING')) {
+              const verified = await this.paymentService.verifyPendingPaymentBeforeExpiry(payment);
+              if (verified === 'SUCCEEDED' || verified === 'PENDING') {
+                continue;
+              }
+            }
+
+            const released = await this.bookingRepo.expireSingleBookingIfStillPending(candidate.id);
+            if (released) {
+              expiredIds.push(candidate.id);
+            }
           }
 
-          totalExpired += expiredIds.length;
-          await this.clearExpiredHoldKeys(expiredIds);
-
-          if (expiredIds.length < batchSize) {
-            break;
+          if (expiredIds.length > 0) {
+            totalExpired += expiredIds.length;
+            await this.clearExpiredHoldKeys(expiredIds);
           }
         }
 

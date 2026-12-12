@@ -12,9 +12,13 @@ export const domainNotificationEnvelopeSchema = z.object({
   eventType: z.enum([
     'booking.confirmed',
     'booking.expired',
+    'event.cancelled',
     'payment.succeeded',
     'payment.failed',
     'payment.refunded',
+    'payment.refund_failed',
+    'organizer_application.approved',
+    'organizer_application.rejected',
   ]),
   payload: z.record(z.unknown()),
 });

@@ -78,6 +78,10 @@ describe('Navbar component', () => {
     });
     const { rerender } = render(<Navbar />);
     expect(screen.getByRole('link', { name: 'My Bookings' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Become Organizer' })).toHaveAttribute(
+      'href',
+      '/become-organizer',
+    );
     expect(screen.queryByRole('link', { name: 'Organizer' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
 
@@ -88,7 +92,17 @@ describe('Navbar component', () => {
       logout: mockLogout,
     });
     rerender(<Navbar />);
-    expect(screen.getByRole('link', { name: 'Organizer' })).toHaveAttribute('href', '/organizer');
+    expect(screen.getByRole('link', { name: 'Add Events' })).toHaveAttribute('href', '/organizer');
+    expect(screen.getByRole('link', { name: 'My All Events' })).toHaveAttribute(
+      'href',
+      '/organizer/events',
+    );
+    expect(screen.getByRole('link', { name: 'Revenue' })).toHaveAttribute(
+      'href',
+      '/organizer/revenue',
+    );
+    expect(screen.queryByRole('link', { name: 'Organizer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Become Organizer' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
 
     mockUseAuth.mockReturnValue({
@@ -98,7 +112,9 @@ describe('Navbar component', () => {
       logout: mockLogout,
     });
     rerender(<Navbar />);
-    expect(screen.getByRole('link', { name: 'Organizer' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'My Bookings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Organizer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Become Organizer' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin');
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));

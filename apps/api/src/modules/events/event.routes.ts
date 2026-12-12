@@ -8,18 +8,19 @@ export function createEventsRouter(
   authenticate: RequestHandler,
 ): Router {
   const router = Router();
-  const organizerOrAdmin = requireRole(UserRole.ORGANIZER, UserRole.ADMIN);
+  const organizerOnly = requireRole(UserRole.ORGANIZER);
 
   router.get('/', controller.listPublic);
   router.get('/popular', controller.listPopular);
-  router.get('/mine', authenticate, organizerOrAdmin, controller.listMine);
-  router.get('/manage/:id', authenticate, organizerOrAdmin, controller.getManaged);
+  router.get('/mine', authenticate, organizerOnly, controller.listMine);
+  router.get('/manage/:id', authenticate, organizerOnly, controller.getManaged);
   router.get('/:idOrSlug', controller.getPublic);
 
-  router.post('/', authenticate, organizerOrAdmin, controller.create);
-  router.patch('/:id', authenticate, organizerOrAdmin, controller.update);
-  router.post('/:id/publish', authenticate, organizerOrAdmin, controller.publish);
-  router.post('/:id/cancel', authenticate, organizerOrAdmin, controller.cancel);
+  router.post('/', authenticate, organizerOnly, controller.create);
+  router.patch('/:id', authenticate, organizerOnly, controller.update);
+  router.post('/:id/publish', authenticate, organizerOnly, controller.publish);
+  router.post('/:id/cancel', authenticate, organizerOnly, controller.cancel);
+  router.post('/:id/cancel-request', authenticate, organizerOnly, controller.requestCancellation);
 
   return router;
 }

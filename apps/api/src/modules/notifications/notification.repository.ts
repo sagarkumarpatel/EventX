@@ -60,6 +60,7 @@ export class NotificationRepository {
   public async prepareDelivery(params: {
     outboxEventId: string;
     userId: string;
+    eventId?: string | null;
     recipientEmail: string;
     eventType: string;
     subject: string;
@@ -71,12 +72,13 @@ export class NotificationRepository {
       const candidateId = randomUUID();
       const inserted = await tx.$queryRaw<Array<{ id: string }>>`
         INSERT INTO notifications (
-          id, outbox_event_id, user_id, recipient_email, event_type, channel,
+          id, outbox_event_id, user_id, event_id, recipient_email, event_type, channel,
           subject, body, status, attempt_count, created_at, updated_at
         ) VALUES (
           ${candidateId}::uuid,
           ${params.outboxEventId}::uuid,
           ${params.userId}::uuid,
+          ${params.eventId ?? null}::uuid,
           ${params.recipientEmail},
           ${params.eventType},
           'EMAIL'::"NotificationChannel",
@@ -172,10 +174,19 @@ export class NotificationRepository {
   public async listNotifications(params: {
     actorId: string;
     isAdmin: boolean;
+    isOrganizer?: boolean;
     query: ListNotificationsQuery;
   }): Promise<{ items: PrismaNotification[]; total: number }> {
+    const scopeWhere: Prisma.NotificationWhereInput = params.isAdmin
+      ? {}
+      : params.isOrganizer
+        ? {
+            OR: [{ userId: params.actorId }, { event: { organizerId: params.actorId } }],
+          }
+        : { userId: params.actorId };
+
     const where: Prisma.NotificationWhereInput = {
-      ...(params.isAdmin ? {} : { userId: params.actorId }),
+      ...scopeWhere,
       ...(params.query.status
         ? { status: params.query.status as unknown as PrismaNotificationStatus }
         : {}),

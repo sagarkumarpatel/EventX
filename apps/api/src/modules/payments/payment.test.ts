@@ -761,4 +761,270 @@ describe('Payments module & Sandbox Provider integration (PostgreSQL)', () => {
     const seatAfter = await prisma.eventSeat.findUniqueOrThrow({ where: { id: seat1Id } });
     expect(seatAfter.status).toBe(SeatStatus.BOOKED);
   });
+
+  it('enforces multi-organizer data separation and accurate revenue/refund calculations', async () => {
+    const app = createApp({ env: testEnv, prisma });
+    const [orgA, orgB, cust1, cust2, cust3] = await Promise.all([
+      createAccountWithRole(PrismaUserRole.ORGANIZER, app),
+      createAccountWithRole(PrismaUserRole.ORGANIZER, app),
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+      createAccountWithRole(PrismaUserRole.CUSTOMER, app),
+    ]);
+
+    // Organizer A creates Venue A + Event A
+    const venueARes = await request(app)
+      .post('/api/v1/venues')
+      .set('Authorization', `Bearer ${orgA.token}`)
+      .send({
+        name: 'Org A Arena',
+        city: 'Mumbai',
+        address: '100 Marine Drive',
+        totalCapacity: 50,
+      });
+    const venueAId = venueARes.body.data.id as string;
+    createdVenueIds.push(venueAId);
+
+    await request(app)
+      .post(`/api/v1/venues/${venueAId}/seats`)
+      .set('Authorization', `Bearer ${orgA.token}`)
+      .send({
+        seats: [
+          { section: 'VIP', rowLabel: 'A', seatNumber: '1', seatCategory: 'VIP' },
+          { section: 'VIP', rowLabel: 'A', seatNumber: '2', seatCategory: 'VIP' },
+          { section: 'VIP', rowLabel: 'A', seatNumber: '3', seatCategory: 'VIP' },
+        ],
+      });
+
+    const evtARes = await request(app)
+      .post('/api/v1/events')
+      .set('Authorization', `Bearer ${orgA.token}`)
+      .send({
+        venueId: venueAId,
+        title: 'Alpha Symphony Night',
+        description: 'Organizer A exclusive music concert.',
+        category: 'Concert',
+        startsAt: futureIso(48),
+        endsAt: futureIso(50),
+      });
+    const eventAId = evtARes.body.data.id as string;
+    createdEventIds.push(eventAId);
+
+    await request(app)
+      .post(`/api/v1/events/${eventAId}/publish`)
+      .set('Authorization', `Bearer ${orgA.token}`)
+      .send({ defaultPriceMinor: 10000, currency: 'USD' });
+
+    // Organizer B creates Venue B + Event B
+    const venueBRes = await request(app)
+      .post('/api/v1/venues')
+      .set('Authorization', `Bearer ${orgB.token}`)
+      .send({
+        name: 'Org B Theater',
+        city: 'Delhi',
+        address: '200 Connaught Place',
+        totalCapacity: 30,
+      });
+    const venueBId = venueBRes.body.data.id as string;
+    createdVenueIds.push(venueBId);
+
+    await request(app)
+      .post(`/api/v1/venues/${venueBId}/seats`)
+      .set('Authorization', `Bearer ${orgB.token}`)
+      .send({
+        seats: [
+          { section: 'Main', rowLabel: 'B', seatNumber: '1', seatCategory: 'STANDARD' },
+          { section: 'Main', rowLabel: 'B', seatNumber: '2', seatCategory: 'STANDARD' },
+        ],
+      });
+
+    const evtBRes = await request(app)
+      .post('/api/v1/events')
+      .set('Authorization', `Bearer ${orgB.token}`)
+      .send({
+        venueId: venueBId,
+        title: 'Beta Comedy Special',
+        description: 'Organizer B exclusive comedy show.',
+        category: 'Comedy',
+        startsAt: futureIso(72),
+        endsAt: futureIso(74),
+      });
+    const eventBId = evtBRes.body.data.id as string;
+    createdEventIds.push(eventBId);
+
+    await request(app)
+      .post(`/api/v1/events/${eventBId}/publish`)
+      .set('Authorization', `Bearer ${orgB.token}`)
+      .send({ defaultPriceMinor: 5000, currency: 'USD' });
+
+    const [seatsARes, seatsBRes] = await Promise.all([
+      request(app).get(`/api/v1/events/${eventAId}/seats`),
+      request(app).get(`/api/v1/events/${eventBId}/seats`),
+    ]);
+    const seatsA = seatsARes.body.data.seats as Array<{ id: string }>;
+    const seatsB = seatsBRes.body.data.seats as Array<{ id: string }>;
+
+    // Bookings for Event A: 1 succeeded, 1 succeeded -> refunded, 1 pending
+    const [bA1Res, bA2Res, bA3Res, bB1Res] = await Promise.all([
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${cust1.token}`)
+        .set('Idempotency-Key', `sep-ba1-${crypto.randomUUID()}`)
+        .send({ eventId: eventAId, seatIds: [seatsA[0]!.id] }),
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${cust2.token}`)
+        .set('Idempotency-Key', `sep-ba2-${crypto.randomUUID()}`)
+        .send({ eventId: eventAId, seatIds: [seatsA[1]!.id] }),
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${cust3.token}`)
+        .set('Idempotency-Key', `sep-ba3-${crypto.randomUUID()}`)
+        .send({ eventId: eventAId, seatIds: [seatsA[2]!.id] }),
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${cust1.token}`)
+        .set('Idempotency-Key', `sep-bb1-${crypto.randomUUID()}`)
+        .send({ eventId: eventBId, seatIds: [seatsB[0]!.id] }),
+    ]);
+
+    const bA1Id = bA1Res.body.data.id as string;
+    const bA2Id = bA2Res.body.data.id as string;
+    const bA3Id = bA3Res.body.data.id as string;
+    const bB1Id = bB1Res.body.data.id as string;
+    createdBookingIds.push(bA1Id, bA2Id, bA3Id, bB1Id);
+
+    const [pA1Res, pA2Res, pA3Res, pB1Res] = await Promise.all([
+      request(app)
+        .post('/api/v1/payments/orders')
+        .set('Authorization', `Bearer ${cust1.token}`)
+        .set('Idempotency-Key', `sep-pa1-${crypto.randomUUID()}`)
+        .send({ bookingId: bA1Id }),
+      request(app)
+        .post('/api/v1/payments/orders')
+        .set('Authorization', `Bearer ${cust2.token}`)
+        .set('Idempotency-Key', `sep-pa2-${crypto.randomUUID()}`)
+        .send({ bookingId: bA2Id }),
+      request(app)
+        .post('/api/v1/payments/orders')
+        .set('Authorization', `Bearer ${cust3.token}`)
+        .set('Idempotency-Key', `sep-pa3-${crypto.randomUUID()}`)
+        .send({ bookingId: bA3Id }),
+      request(app)
+        .post('/api/v1/payments/orders')
+        .set('Authorization', `Bearer ${cust1.token}`)
+        .set('Idempotency-Key', `sep-pb1-${crypto.randomUUID()}`)
+        .send({ bookingId: bB1Id }),
+    ]);
+
+    const pA1Id = pA1Res.body.data.id as string;
+    const pA2Id = pA2Res.body.data.id as string;
+    const pA3Id = pA3Res.body.data.id as string;
+    const pB1Id = pB1Res.body.data.id as string;
+
+    // Complete pA1, pA2, pB1; leave pA3 PENDING
+    const [simA1, simA2, simB1] = await Promise.all([
+      request(app)
+        .post(`/api/v1/payments/${pA1Id}/sandbox-complete`)
+        .set('Authorization', `Bearer ${cust1.token}`)
+        .send({ outcome: 'SUCCEEDED' }),
+      request(app)
+        .post(`/api/v1/payments/${pA2Id}/sandbox-complete`)
+        .set('Authorization', `Bearer ${cust2.token}`)
+        .send({ outcome: 'SUCCEEDED' }),
+      request(app)
+        .post(`/api/v1/payments/${pB1Id}/sandbox-complete`)
+        .set('Authorization', `Bearer ${cust1.token}`)
+        .send({ outcome: 'SUCCEEDED' }),
+    ]);
+    for (const r of [simA1, simA2, simB1]) {
+      expect(r.status).toBe(200);
+      if (typeof r.body.data.providerEventId === 'string') {
+        createdProviderEventIds.push(r.body.data.providerEventId as string);
+      }
+    }
+
+    // Refund pA2
+    const refundA2 = await request(app)
+      .post(`/api/v1/payments/${pA2Id}/refund`)
+      .set('Authorization', `Bearer ${cust2.token}`)
+      .send({ reason: 'Customer unable to attend' });
+    expect(refundA2.status).toBe(200);
+    expect(refundA2.body.data.status).toBe('REFUNDED');
+
+    // 1. My Events isolation & search
+    const [mineA, mineB, crossManage] = await Promise.all([
+      request(app).get('/api/v1/events/mine?q=Alpha').set('Authorization', `Bearer ${orgA.token}`),
+      request(app).get('/api/v1/events/mine').set('Authorization', `Bearer ${orgB.token}`),
+      request(app)
+        .get(`/api/v1/events/manage/${eventAId}`)
+        .set('Authorization', `Bearer ${orgB.token}`),
+    ]);
+    expect(mineA.status).toBe(200);
+    expect(mineA.body.data.map((e: { id: string }) => e.id)).toEqual([eventAId]);
+    expect(mineB.status).toBe(200);
+    expect(mineB.body.data.map((e: { id: string }) => e.id)).toEqual([eventBId]);
+    expect(crossManage.status).toBe(403);
+
+    // 2. Organizer A revenue overview accuracy
+    const revA = await request(app)
+      .get('/api/v1/payments/organizer/overview')
+      .set('Authorization', `Bearer ${orgA.token}`);
+    expect(revA.status).toBe(200);
+    expect(revA.body.data.summary).toMatchObject({
+      totalRevenueMinor: 20000,
+      totalSuccessfulPayments: 2,
+      totalTicketsSold: 1,
+      totalRefundsMinor: 10000,
+      netRevenueMinor: 10000,
+      refundPendingCount: 0,
+      refundFailedCount: 0,
+    });
+    expect(revA.body.data.events).toHaveLength(1);
+    expect(revA.body.data.events[0].eventId).toBe(eventAId);
+
+    // 3. Organizer B revenue overview & cross-event rejection
+    const [revB, revBForbidden, recBForbidden, custForbidden] = await Promise.all([
+      request(app)
+        .get('/api/v1/payments/organizer/overview')
+        .set('Authorization', `Bearer ${orgB.token}`),
+      request(app)
+        .get(`/api/v1/payments/organizer/overview?eventId=${eventAId}`)
+        .set('Authorization', `Bearer ${orgB.token}`),
+      request(app)
+        .get(`/api/v1/payments/organizer/records?eventId=${eventAId}`)
+        .set('Authorization', `Bearer ${orgB.token}`),
+      request(app)
+        .get('/api/v1/payments/organizer/overview')
+        .set('Authorization', `Bearer ${cust1.token}`),
+    ]);
+    expect(revB.status).toBe(200);
+    expect(revB.body.data.summary).toMatchObject({
+      totalRevenueMinor: 5000,
+      totalSuccessfulPayments: 1,
+      totalTicketsSold: 1,
+      totalRefundsMinor: 0,
+      netRevenueMinor: 5000,
+    });
+    expect(revB.body.data.events.map((e: { eventId: string }) => e.eventId)).toEqual([eventBId]);
+    expect(revBForbidden.status).toBe(403);
+    expect(recBForbidden.status).toBe(403);
+    expect(custForbidden.status).toBe(403);
+
+    // 4. Organizer A payment & refund records scoped strictly to Event A
+    const [allRecA, refundRecA] = await Promise.all([
+      request(app)
+        .get('/api/v1/payments/organizer/records')
+        .set('Authorization', `Bearer ${orgA.token}`),
+      request(app)
+        .get('/api/v1/payments/organizer/records?refundOnly=true')
+        .set('Authorization', `Bearer ${orgA.token}`),
+    ]);
+    expect(allRecA.status).toBe(200);
+    expect(allRecA.body.data.map((r: { id: string }) => r.id).sort()).toEqual(
+      [pA1Id, pA2Id, pA3Id].sort(),
+    );
+    expect(refundRecA.status).toBe(200);
+    expect(refundRecA.body.data.map((r: { id: string }) => r.id)).toEqual([pA2Id]);
+  });
 });

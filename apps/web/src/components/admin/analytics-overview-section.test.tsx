@@ -42,6 +42,7 @@ const sampleOverview: AnalyticsOverviewDto = {
     byStatus: {
       [BookingStatus.PENDING_PAYMENT]: 1,
       [BookingStatus.CONFIRMED]: 9,
+      [BookingStatus.REFUND_PENDING]: 0,
       [BookingStatus.CANCELLED]: 1,
       [BookingStatus.EXPIRED]: 1,
     },

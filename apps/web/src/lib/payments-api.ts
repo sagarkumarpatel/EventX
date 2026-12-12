@@ -1,5 +1,7 @@
 import type {
   ListPaymentsQueryDto,
+  OrganizerPaymentRecordDto,
+  OrganizerRevenueOverviewDto,
   PaginationMeta,
   PaymentDto,
   PaymentStatus,
@@ -39,9 +41,12 @@ export function getPaymentStatusBadgeClass(status: PaymentStatus | string): stri
   switch (status) {
     case 'SUCCEEDED':
       return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    case 'REFUND_PENDING':
+      return 'bg-orange-50 text-orange-800 border-orange-200';
     case 'PROCESSING':
     case 'PENDING':
       return 'bg-amber-50 text-amber-800 border-amber-200';
+    case 'REFUND_FAILED':
     case 'FAILED':
       return 'bg-rose-50 text-rose-700 border-rose-200';
     case 'REFUNDED':
@@ -123,4 +128,46 @@ export async function refundPayment(paymentId: string, reason: string): Promise<
     body: JSON.stringify({ reason }),
   });
   return res.data;
+}
+
+export async function fetchOrganizerRevenueOverview(params?: {
+  eventId?: string;
+  from?: string;
+  to?: string;
+}): Promise<OrganizerRevenueOverviewDto> {
+  const qs = new URLSearchParams();
+  if (params?.eventId) qs.set('eventId', params.eventId);
+  if (params?.from) qs.set('from', params.from);
+  if (params?.to) qs.set('to', params.to);
+  const query = qs.toString();
+  const res = await apiFetch<OrganizerRevenueOverviewDto>(
+    `/payments/organizer/overview${query ? `?${query}` : ''}`,
+  );
+  return res.data;
+}
+
+export async function fetchOrganizerPaymentRecords(params?: {
+  eventId?: string;
+  status?: PaymentStatus;
+  refundOnly?: boolean;
+  search?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{ records: OrganizerPaymentRecordDto[]; meta?: PaginationMeta }> {
+  const qs = new URLSearchParams();
+  if (params?.eventId) qs.set('eventId', params.eventId);
+  if (params?.status) qs.set('status', params.status);
+  if (params?.refundOnly !== undefined) qs.set('refundOnly', String(params.refundOnly));
+  if (params?.search?.trim()) qs.set('search', params.search.trim());
+  if (params?.from) qs.set('from', params.from);
+  if (params?.to) qs.set('to', params.to);
+  if (params?.page !== undefined) qs.set('page', String(params.page));
+  if (params?.limit !== undefined) qs.set('limit', String(params.limit));
+  const query = qs.toString();
+  const res = await apiFetch<OrganizerPaymentRecordDto[]>(
+    `/payments/organizer/records${query ? `?${query}` : ''}`,
+  );
+  return { records: res.data, meta: res.meta };
 }

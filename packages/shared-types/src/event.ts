@@ -1,4 +1,4 @@
-import type { EventStatus } from './enums';
+import type { EventCancellationRequestStatus, EventStatus } from './enums';
 
 export interface EventVenueSummaryDto {
   id: string;
@@ -6,6 +6,58 @@ export interface EventVenueSummaryDto {
   city: string;
   address: string;
   totalCapacity: number;
+}
+
+export interface EventCancellationSummaryDto {
+  totalAffectedBookings: number;
+  cancelledPendingCount: number;
+  refundPendingCount: number;
+  refundedCount: number;
+  failedRefundCount: number;
+}
+
+export interface EventCancellationRequestSummaryDto {
+  id: string;
+  status: EventCancellationRequestStatus;
+  reason: string;
+  adminNote: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface EventCancellationRequestDto {
+  id: string;
+  eventId: string;
+  requestedById: string;
+  reason: string;
+  status: EventCancellationRequestStatus;
+  adminNote: string | null;
+  reviewedById: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  confirmedPaidBookingsCount?: number;
+  event?: {
+    id: string;
+    title: string;
+    slug: string;
+    status: EventStatus;
+    startsAt: string;
+  };
+  requestedBy?: {
+    id: string;
+    fullName: string;
+    email: string;
+  };
+}
+
+export interface CreateEventCancellationRequestDto {
+  reason: string;
+}
+
+export interface ReviewEventCancellationRequestDto {
+  decision: 'APPROVED' | 'REJECTED';
+  adminNote?: string;
 }
 
 export interface EventDto {
@@ -23,6 +75,9 @@ export interface EventDto {
   createdAt: string;
   updatedAt: string;
   venue?: EventVenueSummaryDto;
+  cancellationSummary?: EventCancellationSummaryDto;
+  confirmedPaidBookingsCount?: number;
+  latestCancellationRequest?: EventCancellationRequestSummaryDto | null;
 }
 
 export interface CreateEventRequestDto {

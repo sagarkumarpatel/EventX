@@ -58,6 +58,7 @@ export const listPublicEventsQuerySchema = z.object({
 
 export const listOrganizerEventsQuerySchema = z.object({
   status: z.nativeEnum(EventStatus).optional(),
+  q: z.string().trim().min(1).max(120).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -66,8 +67,15 @@ export const listPopularEventsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(20).default(6),
 });
 
+export const createEventCancellationRequestSchema = z.object({
+  reason: z.string().trim().min(10, 'Cancellation reason must be at least 10 characters').max(2000),
+});
+
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
 export type ListPublicEventsQuery = z.infer<typeof listPublicEventsQuerySchema>;
 export type ListOrganizerEventsQuery = z.infer<typeof listOrganizerEventsQuerySchema>;
 export type ListPopularEventsQuery = z.infer<typeof listPopularEventsQuerySchema>;
+export type CreateEventCancellationRequestInput = z.infer<
+  typeof createEventCancellationRequestSchema
+>;

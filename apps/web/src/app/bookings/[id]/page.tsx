@@ -318,6 +318,28 @@ export default function BookingDetailsPage() {
         </div>
 
         <section className="space-y-3">
+          {booking.status === BookingStatus.REFUND_PENDING && (
+            <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-900">
+              This event was cancelled by the organizer. Your booking and payment records are
+              preserved, and your refund is currently <strong>REFUND_PENDING</strong> awaiting
+              gateway confirmation.
+            </div>
+          )}
+
+          {booking.status === BookingStatus.CANCELLED &&
+            latestPayment?.status === PaymentStatus.REFUNDED && (
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+                This booking has been refunded (
+                <strong>
+                  {formatMinorCurrency(
+                    latestPayment.refundedMinor ?? latestPayment.amountMinor,
+                    latestPayment.currency,
+                  )}
+                </strong>
+                ). All ticket and transaction records remain available below.
+              </div>
+            )}
+
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
             Reserved Seats ({booking.items.length})
           </h2>

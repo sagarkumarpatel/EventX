@@ -535,4 +535,108 @@ describe('Seat Inventory Management integration (PostgreSQL)', () => {
     const seatCount = await prisma.eventSeat.count({ where: { eventId } });
     expect(seatCount).toBe(3);
   });
+
+  it('masks HELD seat status and holdExpiresAt from customer/public views while keeping HELD visible to the organizer', async () => {
+    const app = createApp({ env: testEnv, prisma });
+    const org = await createAccountWithRole(PrismaUserRole.ORGANIZER);
+    const customer = await createAccountWithRole(PrismaUserRole.CUSTOMER);
+
+    const venueRes = await request(app)
+      .post('/api/v1/venues')
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        name: 'Masking Arena',
+        city: 'Bengaluru',
+        address: '10 MG Road',
+        totalCapacity: 10,
+      });
+    const venueId = venueRes.body.data.id as string;
+    createdVenueIds.push(venueId);
+
+    await request(app)
+      .post(`/api/v1/venues/${venueId}/seats`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        seats: [
+          { section: 'Main', rowLabel: 'A', seatNumber: '1', seatCategory: 'GENERAL' },
+          { section: 'Main', rowLabel: 'A', seatNumber: '2', seatCategory: 'GENERAL' },
+        ],
+      });
+
+    const evtRes = await request(app)
+      .post('/api/v1/events')
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        venueId,
+        title: 'Masked Hold Show',
+        description: 'Ensures HELD status is masked from customers and public.',
+        category: 'Concert',
+        startsAt: futureIso(24),
+        endsAt: futureIso(26),
+      });
+    const eventId = evtRes.body.data.id as string;
+    createdEventIds.push(eventId);
+
+    await request(app)
+      .post(`/api/v1/events/${eventId}/publish`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({ defaultPriceMinor: 5000, currency: 'USD' });
+
+    const initialSeats = await request(app).get(`/api/v1/events/${eventId}/seats`);
+    const seat1Id = initialSeats.body.data.seats[0].id as string;
+
+    const holdRes = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${customer.token}`)
+      .set('Idempotency-Key', `mask-hold-${crypto.randomUUID()}`)
+      .send({ eventId, seatIds: [seat1Id] });
+    expect(holdRes.status).toBe(201);
+    const bookingId = holdRes.body.data.id as string;
+
+    // Public and customer views mask HELD -> BLOCKED and omit holdExpiresAt
+    const [publicView, customerView, orgView] = await Promise.all([
+      request(app).get(`/api/v1/events/${eventId}/seats`),
+      request(app)
+        .get(`/api/v1/events/${eventId}/seats`)
+        .set('Authorization', `Bearer ${customer.token}`),
+      request(app)
+        .get(`/api/v1/events/${eventId}/seats`)
+        .set('Authorization', `Bearer ${org.token}`),
+    ]);
+
+    for (const view of [publicView, customerView]) {
+      expect(view.status).toBe(200);
+      expect(view.body.data.summary).toEqual({
+        total: 2,
+        available: 1,
+        held: 0,
+        booked: 0,
+        blocked: 1,
+      });
+      const maskedSeat = view.body.data.seats.find((s: { id: string }) => s.id === seat1Id);
+      expect(maskedSeat.status).toBe(SeatStatus.BLOCKED);
+      expect(maskedSeat.holdExpiresAt).toBeNull();
+    }
+
+    // Organizer still sees the internal HELD state
+    expect(orgView.status).toBe(200);
+    expect(orgView.body.data.summary).toEqual({
+      total: 2,
+      available: 1,
+      held: 1,
+      booked: 0,
+      blocked: 0,
+    });
+    const orgHeldSeat = orgView.body.data.seats.find((s: { id: string }) => s.id === seat1Id);
+    expect(orgHeldSeat.status).toBe(SeatStatus.HELD);
+    expect(orgHeldSeat.holdExpiresAt).not.toBeNull();
+
+    // Clean up booking so event deletion in afterAll succeeds cleanly
+    await prisma.eventSeat.updateMany({
+      where: { heldByBookingId: bookingId },
+      data: { heldByBookingId: null, holdExpiresAt: null, status: PrismaSeatStatus.AVAILABLE },
+    });
+    await prisma.bookingItem.deleteMany({ where: { bookingId } });
+    await prisma.booking.delete({ where: { id: bookingId } });
+  });
 });

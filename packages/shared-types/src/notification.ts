@@ -11,6 +11,7 @@ export interface NotificationDto {
   id: string;
   outboxEventId: string;
   userId: string;
+  eventId: string | null;
   recipientEmail: string;
   eventType: string;
   channel: NotificationChannel;

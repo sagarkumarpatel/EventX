@@ -132,7 +132,12 @@ export class BookingRepository {
         (seat) => seat.status !== PrismaSeatStatus.AVAILABLE,
       );
       if (unavailableSeats.length > 0) {
-        throw new ConflictError('One or more selected seats are no longer available');
+        const hasHeld = unavailableSeats.some((seat) => seat.status === PrismaSeatStatus.HELD);
+        throw new ConflictError(
+          hasHeld
+            ? 'This ticket is temporarily unavailable. Please try again shortly.'
+            : 'One or more selected seats are no longer available',
+        );
       }
 
       const currencies = new Set(lockedSeats.map((seat) => seat.currency));
@@ -307,6 +312,141 @@ export class BookingRepository {
     });
   }
 
+  private async releaseStaleBookingsInTx(
+    tx: Prisma.TransactionClient,
+    staleBookings: LockedStaleBookingRow[],
+  ): Promise<string[]> {
+    if (staleBookings.length === 0) {
+      return [];
+    }
+
+    const staleIds = staleBookings.map((row) => row.id);
+
+    const lockedSeats = await tx.$queryRaw<LockedIdRow[]>`
+      SELECT id
+      FROM event_seats
+      WHERE held_by_booking_id = ANY(${staleIds}::uuid[])
+        AND status = 'HELD'::"SeatStatus"
+      ORDER BY id ASC
+      FOR UPDATE
+    `;
+
+    if (lockedSeats.length > 0) {
+      await tx.eventSeat.updateMany({
+        where: {
+          id: { in: lockedSeats.map((s) => s.id) },
+          heldByBookingId: { in: staleIds },
+          status: PrismaSeatStatus.HELD,
+        },
+        data: {
+          status: PrismaSeatStatus.AVAILABLE,
+          heldByBookingId: null,
+          holdExpiresAt: null,
+          version: { increment: 1 },
+        },
+      });
+    }
+
+    await tx.booking.updateMany({
+      where: {
+        id: { in: staleIds },
+        status: PrismaBookingStatus.PENDING_PAYMENT,
+      },
+      data: {
+        status: PrismaBookingStatus.EXPIRED,
+      },
+    });
+
+    for (const stale of staleBookings) {
+      await insertOutboxEventTx(tx, {
+        aggregateType: 'BOOKING',
+        aggregateId: stale.id,
+        eventType: 'booking.expired',
+        routingKey: 'booking.expired',
+        payload: {
+          bookingId: stale.id,
+          userId: stale.user_id,
+          eventId: stale.event_id,
+          totalMinor: stale.total_minor,
+          currency: stale.currency,
+        },
+      });
+    }
+
+    return staleIds;
+  }
+
+  public async findStalePendingBookingsWithPayment(batchSize = 50): Promise<
+    Array<{
+      id: string;
+      latestPayment: {
+        id: string;
+        status: string;
+        providerOrderId: string;
+        providerPaymentId: string | null;
+        amountMinor: number;
+        currency: string;
+      } | null;
+    }>
+  > {
+    const safeLimit = Math.max(1, Math.min(batchSize, 500));
+    const rows = await this.prisma.booking.findMany({
+      where: {
+        status: PrismaBookingStatus.PENDING_PAYMENT,
+        expiresAt: { lte: new Date() },
+      },
+      orderBy: { expiresAt: 'asc' },
+      take: safeLimit,
+      select: {
+        id: true,
+        payments: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            status: true,
+            providerOrderId: true,
+            providerPaymentId: true,
+            amountMinor: true,
+            currency: true,
+          },
+        },
+      },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      latestPayment: row.payments[0]
+        ? {
+            id: row.payments[0].id,
+            status: row.payments[0].status,
+            providerOrderId: row.payments[0].providerOrderId,
+            providerPaymentId: row.payments[0].providerPaymentId,
+            amountMinor: row.payments[0].amountMinor,
+            currency: row.payments[0].currency,
+          }
+        : null,
+    }));
+  }
+
+  public async expireSingleBookingIfStillPending(bookingId: string): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<LockedStaleBookingRow[]>`
+        SELECT id, user_id, event_id, total_minor, currency
+        FROM bookings
+        WHERE id = ${bookingId}::uuid
+          AND status = 'PENDING_PAYMENT'::"BookingStatus"
+          AND expires_at <= NOW()
+        FOR UPDATE SKIP LOCKED
+      `;
+      if (rows.length === 0) {
+        return false;
+      }
+      await this.releaseStaleBookingsInTx(tx, rows);
+      return true;
+    });
+  }
+
   public async expireStaleBookingsBatch(batchSize = 50): Promise<string[]> {
     const safeLimit = Math.max(1, Math.min(batchSize, 500));
 
@@ -321,64 +461,7 @@ export class BookingRepository {
         FOR UPDATE SKIP LOCKED
       `;
 
-      if (staleBookings.length === 0) {
-        return [];
-      }
-
-      const staleIds = staleBookings.map((row) => row.id);
-
-      const lockedSeats = await tx.$queryRaw<LockedIdRow[]>`
-        SELECT id
-        FROM event_seats
-        WHERE held_by_booking_id = ANY(${staleIds}::uuid[])
-          AND status = 'HELD'::"SeatStatus"
-        ORDER BY id ASC
-        FOR UPDATE
-      `;
-
-      if (lockedSeats.length > 0) {
-        await tx.eventSeat.updateMany({
-          where: {
-            id: { in: lockedSeats.map((s) => s.id) },
-            heldByBookingId: { in: staleIds },
-            status: PrismaSeatStatus.HELD,
-          },
-          data: {
-            status: PrismaSeatStatus.AVAILABLE,
-            heldByBookingId: null,
-            holdExpiresAt: null,
-            version: { increment: 1 },
-          },
-        });
-      }
-
-      await tx.booking.updateMany({
-        where: {
-          id: { in: staleIds },
-          status: PrismaBookingStatus.PENDING_PAYMENT,
-        },
-        data: {
-          status: PrismaBookingStatus.EXPIRED,
-        },
-      });
-
-      for (const stale of staleBookings) {
-        await insertOutboxEventTx(tx, {
-          aggregateType: 'BOOKING',
-          aggregateId: stale.id,
-          eventType: 'booking.expired',
-          routingKey: 'booking.expired',
-          payload: {
-            bookingId: stale.id,
-            userId: stale.user_id,
-            eventId: stale.event_id,
-            totalMinor: stale.total_minor,
-            currency: stale.currency,
-          },
-        });
-      }
-
-      return staleIds;
+      return this.releaseStaleBookingsInTx(tx, staleBookings);
     });
   }
 }

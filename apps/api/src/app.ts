@@ -54,6 +54,15 @@ import { NotificationController } from './modules/notifications/notification.con
 import { NotificationRepository } from './modules/notifications/notification.repository';
 import { createNotificationsRouter } from './modules/notifications/notification.routes';
 import { NotificationService } from './modules/notifications/notification.service';
+import { OrganizerApplicationController } from './modules/organizer-applications/organizer-application.controller';
+import { OrganizerApplicationRepository } from './modules/organizer-applications/organizer-application.repository';
+import { UploadController } from './modules/uploads/upload.controller';
+import { createUploadsRouter } from './modules/uploads/upload.routes';
+import {
+  createAdminOrganizerApplicationsRouter,
+  createOrganizerApplicationsRouter,
+} from './modules/organizer-applications/organizer-application.routes';
+import { OrganizerApplicationService } from './modules/organizer-applications/organizer-application.service';
 import type { PaymentProviderAdapter } from './modules/payments/payment-provider.interface';
 import { PaymentController } from './modules/payments/payment.controller';
 import { PaymentRepository } from './modules/payments/payment.repository';
@@ -169,8 +178,11 @@ export function createApp(options: CreateAppOptions): Express {
   app.get('/metrics', metrics.handleMetricsRequest);
   app.get('/api/v1/metrics', metrics.handleMetricsRequest);
 
+  const authenticate = createAuthenticateMiddleware(env.JWT_ACCESS_SECRET);
+  const uploadController = new UploadController(env);
+  app.use('/api/v1/uploads', createUploadsRouter(uploadController, authenticate));
+
   if (prisma) {
-    const authenticate = createAuthenticateMiddleware(env.JWT_ACCESS_SECRET);
     const optionalAuthenticate = createOptionalAuthenticateMiddleware(env.JWT_ACCESS_SECRET);
     const authRateLimiter = createRateLimiter({
       windowMs: AUTH_RATE_LIMIT_WINDOW_MS,
@@ -220,25 +232,6 @@ export function createApp(options: CreateAppOptions): Express {
       createInventoryRouter(inventoryController, authenticate, optionalAuthenticate),
     );
 
-    const eventRepo = new EventRepository(prisma);
-    const eventService = new EventService(eventRepo, inventoryService, eventCache);
-    const eventController = new EventController(eventService);
-    app.use('/api/v1/events', createEventsRouter(eventController, authenticate));
-
-    const bookingRepo = new BookingRepository(prisma);
-    const bookingService = new BookingService(
-      bookingRepo,
-      { holdTtlSeconds: env.RESERVATION_HOLD_TTL_SECONDS },
-      redis,
-      logger,
-    );
-    const bookingController = new BookingController(bookingService);
-    app.use(
-      '/api/v1/bookings',
-      apiWriteRateLimiter,
-      createBookingsRouter(bookingController, authenticate),
-    );
-
     const rawPaymentProvider =
       options.paymentProvider ??
       new SandboxPaymentProvider({
@@ -260,6 +253,32 @@ export function createApp(options: CreateAppOptions): Express {
     const paymentService = new PaymentService(paymentRepo, paymentProvider, logger, redis, {
       allowSandboxSimulation: !isProduction && paymentProvider.providerName === 'sandbox',
     });
+
+    const eventRepo = new EventRepository(prisma);
+    const eventService = new EventService(
+      eventRepo,
+      inventoryService,
+      eventCache,
+      paymentService,
+      logger,
+    );
+    const eventController = new EventController(eventService);
+    app.use('/api/v1/events', createEventsRouter(eventController, authenticate));
+
+    const bookingRepo = new BookingRepository(prisma);
+    const bookingService = new BookingService(
+      bookingRepo,
+      { holdTtlSeconds: env.RESERVATION_HOLD_TTL_SECONDS },
+      redis,
+      logger,
+    );
+    const bookingController = new BookingController(bookingService);
+    app.use(
+      '/api/v1/bookings',
+      apiWriteRateLimiter,
+      createBookingsRouter(bookingController, authenticate),
+    );
+
     const paymentController = new PaymentController(paymentService);
     app.use(
       '/api/v1/payments',
@@ -284,12 +303,26 @@ export function createApp(options: CreateAppOptions): Express {
     );
     const analyticsService = new AnalyticsService(analyticsRepo, analyticsCache);
     const analyticsController = new AnalyticsController(analyticsService);
-    app.use('/api/v1/analytics', createAnalyticsRouter(analyticsController, authenticate));
+    const analyticsRouter = createAnalyticsRouter(analyticsController, authenticate);
+    app.use('/api/v1/analytics', analyticsRouter);
+    app.use('/api/v1/admin/reports', analyticsRouter);
 
     const adminRepo = new AdminRepository(prisma);
-    const adminService = new AdminService(adminRepo, eventCache, analyticsCache);
-    const adminController = new AdminController(adminService);
+    const adminService = new AdminService(adminRepo, eventCache, analyticsCache, paymentService);
+    const adminController = new AdminController(adminService, eventService);
     app.use('/api/v1/admin', createAdminRouter(adminController, authenticate));
+
+    const organizerAppRepo = new OrganizerApplicationRepository(prisma);
+    const organizerAppService = new OrganizerApplicationService(organizerAppRepo, analyticsCache);
+    const organizerAppController = new OrganizerApplicationController(organizerAppService);
+    app.use(
+      '/api/v1/organizer-applications',
+      createOrganizerApplicationsRouter(organizerAppController, authenticate, apiWriteRateLimiter),
+    );
+    app.use(
+      '/api/v1/admin/organizer-applications',
+      createAdminOrganizerApplicationsRouter(organizerAppController, authenticate),
+    );
   }
 
   app.use(notFoundHandler);

@@ -97,6 +97,10 @@ describe('Events Lifecycle & Discovery integration (PostgreSQL)', () => {
 
   afterAll(async () => {
     if (createdEventIds.length > 0) {
+      await prisma.payment.deleteMany({
+        where: { booking: { eventId: { in: createdEventIds } } },
+      });
+      await prisma.booking.deleteMany({ where: { eventId: { in: createdEventIds } } });
       await prisma.event.deleteMany({ where: { id: { in: createdEventIds } } });
     }
     if (createdVenueIds.length > 0) {
@@ -223,10 +227,16 @@ describe('Events Lifecycle & Discovery integration (PostgreSQL)', () => {
     expect(publicDetail.status).toBe(200);
     expect(publicDetail.body.data.title).toBe('Neon Nights Tour');
 
-    // Admin cancels the event
-    const cancelRes = await request(app)
+    // Admin cannot use organizer cancel endpoint directly (must use /admin/events/:id/status moderation)
+    const adminOrganizerCancel = await request(app)
       .post(`/api/v1/events/${eventId}/cancel`)
       .set('Authorization', `Bearer ${admin.token}`);
+    expect(adminOrganizerCancel.status).toBe(403);
+
+    // Owner organizer cancels the event
+    const cancelRes = await request(app)
+      .post(`/api/v1/events/${eventId}/cancel`)
+      .set('Authorization', `Bearer ${org1.token}`);
     expect(cancelRes.status).toBe(200);
     expect(cancelRes.body.data.status).toBe('CANCELLED');
 
@@ -320,5 +330,204 @@ describe('Events Lifecycle & Discovery integration (PostgreSQL)', () => {
     const cityRes = await request(app).get(`/api/v1/events?city=City${uniqueTag}`);
     expect(cityRes.status).toBe(200);
     expect(cityRes.body.data).toHaveLength(2);
+  });
+
+  it('prevents an organizer from creating an event at another organizer venue (403)', async () => {
+    const app = createApp({ env: testEnv, prisma });
+    const org1 = await createAccountWithRole(PrismaUserRole.ORGANIZER);
+    const org2 = await createAccountWithRole(PrismaUserRole.ORGANIZER);
+
+    const venueRes = await request(app)
+      .post('/api/v1/venues')
+      .set('Authorization', `Bearer ${org1.token}`)
+      .send({
+        name: 'Org1 Private Hall',
+        city: 'Bengaluru',
+        address: '10 MG Road',
+        totalCapacity: 50,
+      });
+    expect(venueRes.status).toBe(201);
+    const venueId = venueRes.body.data.id as string;
+    createdVenueIds.push(venueId);
+
+    const crossOrgEventRes = await request(app)
+      .post('/api/v1/events')
+      .set('Authorization', `Bearer ${org2.token}`)
+      .send({
+        venueId,
+        title: 'Unauthorized Venue Reuse',
+        description: 'Attempting to use another organizer venue should fail.',
+        category: 'Concert',
+        startsAt: futureIso(24),
+        endsAt: futureIso(26),
+      });
+
+    expect(crossOrgEventRes.status).toBe(403);
+  });
+
+  it('blocks direct organizer cancel when paid bookings exist, requires admin approval, supports reject/approve, refunds, and notifies', async () => {
+    const app = createApp({ env: testEnv, prisma });
+    const org = await createAccountWithRole(PrismaUserRole.ORGANIZER);
+    const admin = await createAccountWithRole(PrismaUserRole.ADMIN);
+    const customer = await createAccountWithRole(PrismaUserRole.CUSTOMER);
+
+    const venueRes = await request(app)
+      .post('/api/v1/venues')
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        name: 'Cancel Refund Hall',
+        city: 'Chennai',
+        address: '10 Anna Salai',
+        totalCapacity: 50,
+      });
+    const venueId = venueRes.body.data.id as string;
+    createdVenueIds.push(venueId);
+
+    await request(app)
+      .post(`/api/v1/venues/${venueId}/seats`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        seats: [
+          { section: 'A', rowLabel: '1', seatNumber: '1', seatCategory: 'STANDARD' },
+          { section: 'A', rowLabel: '1', seatNumber: '2', seatCategory: 'STANDARD' },
+        ],
+      });
+
+    const eventRes = await request(app)
+      .post('/api/v1/events')
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({
+        venueId,
+        title: 'Refundable Concert',
+        description: 'A concert with a confirmed paid booking before cancellation.',
+        category: 'Concert',
+        startsAt: futureIso(24),
+        endsAt: futureIso(27),
+      });
+    const eventId = eventRes.body.data.id as string;
+    createdEventIds.push(eventId);
+
+    await request(app)
+      .post(`/api/v1/events/${eventId}/publish`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({ defaultPriceMinor: 5000, currency: 'USD' });
+
+    const seatsRes = await request(app).get(`/api/v1/events/${eventId}/seats`);
+    const seatId = seatsRes.body.data.seats[0].id as string;
+    const seat2Id = seatsRes.body.data.seats[1].id as string;
+
+    const bookingRes = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${customer.token}`)
+      .set('Idempotency-Key', `cancel-bk-${Date.now()}`)
+      .send({ eventId, seatIds: [seatId] });
+    expect(bookingRes.status).toBe(201);
+    const bookingId = bookingRes.body.data.id as string;
+
+    const orderRes = await request(app)
+      .post('/api/v1/payments/orders')
+      .set('Authorization', `Bearer ${customer.token}`)
+      .set('Idempotency-Key', `cancel-pay-${Date.now()}`)
+      .send({ bookingId });
+    expect(orderRes.status).toBe(201);
+    const paymentId = orderRes.body.data.id as string;
+
+    const simRes = await request(app)
+      .post(`/api/v1/payments/${paymentId}/sandbox-complete`)
+      .set('Authorization', `Bearer ${customer.token}`)
+      .send({ outcome: 'SUCCEEDED' });
+    expect(simRes.status).toBe(200);
+
+    // 1. Organizer cannot bypass admin approval via direct cancel (409)
+    const directCancelRes = await request(app)
+      .post(`/api/v1/events/${eventId}/cancel`)
+      .set('Authorization', `Bearer ${org.token}`);
+    expect(directCancelRes.status).toBe(409);
+
+    // 2. Organizer submits cancellation request with reason (201)
+    const reqCancelRes = await request(app)
+      .post(`/api/v1/events/${eventId}/cancel-request`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({ reason: 'Venue roof maintenance makes the event unsafe to host.' });
+    expect(reqCancelRes.status).toBe(201);
+    const requestId1 = reqCancelRes.body.data.id as string;
+    expect(reqCancelRes.body.data.status).toBe('PENDING');
+
+    // Duplicate pending request is blocked (409)
+    const dupReqRes = await request(app)
+      .post(`/api/v1/events/${eventId}/cancel-request`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({ reason: 'Duplicate request should be rejected.' });
+    expect(dupReqRes.status).toBe(409);
+
+    // Non-admin cannot approve or reject (403)
+    const orgApproveAttempt = await request(app)
+      .patch(`/api/v1/admin/event-cancellation-requests/${requestId1}/review`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({ decision: 'APPROVED' });
+    expect(orgApproveAttempt.status).toBe(403);
+
+    // 3. Admin rejects first request -> event stays PUBLISHED and seat 2 can still be booked
+    const rejectRes = await request(app)
+      .patch(`/api/v1/admin/event-cancellation-requests/${requestId1}/review`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ decision: 'REJECTED', adminNote: 'Please reschedule instead.' });
+    expect(rejectRes.status).toBe(200);
+    expect(rejectRes.body.data.status).toBe('REJECTED');
+
+    const stillPublic = await request(app).get(`/api/v1/events/${eventId}`);
+    expect(stillPublic.status).toBe(200);
+    expect(stillPublic.body.data.status).toBe('PUBLISHED');
+
+    // 4. Organizer submits second request and Admin approves -> cancels, refunds, and notifies
+    const reqCancel2Res = await request(app)
+      .post(`/api/v1/events/${eventId}/cancel-request`)
+      .set('Authorization', `Bearer ${org.token}`)
+      .send({ reason: 'Artist cancelled tour dates due to medical emergency.' });
+    expect(reqCancel2Res.status).toBe(201);
+    const requestId2 = reqCancel2Res.body.data.id as string;
+
+    const approveRes = await request(app)
+      .patch(`/api/v1/admin/event-cancellation-requests/${requestId2}/review`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ decision: 'APPROVED', adminNote: 'Verified documentation.' });
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.body.data.status).toBe('APPROVED');
+    expect(approveRes.body.data.cancellationSummary).toMatchObject({
+      totalAffectedBookings: 1,
+      refundedCount: 1,
+      refundPendingCount: 0,
+      failedRefundCount: 0,
+    });
+
+    // Customer still sees preserved booking and refunded payment in history
+    const customerBooking = await request(app)
+      .get(`/api/v1/bookings/${bookingId}`)
+      .set('Authorization', `Bearer ${customer.token}`);
+    expect(customerBooking.status).toBe(200);
+    expect(customerBooking.body.data.status).toBe('CANCELLED');
+
+    const customerPayment = await request(app)
+      .get(`/api/v1/payments/${paymentId}`)
+      .set('Authorization', `Bearer ${customer.token}`);
+    expect(customerPayment.status).toBe(200);
+    expect(customerPayment.body.data.status).toBe('REFUNDED');
+
+    // Outbox has event.cancelled and payment.refunded notifications
+    const outboxEvents = await prisma.outboxEvent.findMany({
+      where: { aggregateId: { in: [bookingId, paymentId] } },
+      select: { eventType: true },
+    });
+    const types = outboxEvents.map((e) => e.eventType);
+    expect(types).toContain('event.cancelled');
+    expect(types).toContain('payment.refunded');
+
+    // Cancelled event cannot be booked again
+    const newBookingRes = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${customer.token}`)
+      .set('Idempotency-Key', `after-cancel-${Date.now()}`)
+      .send({ eventId, seatIds: [seat2Id] });
+    expect(newBookingRes.status).toBe(400);
   });
 });

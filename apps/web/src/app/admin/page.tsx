@@ -191,7 +191,15 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* Filter Bar */}
+      <AdminManagementTabs
+        currentAdminId={user.id}
+        selectedEventId={selectedEventId}
+        fromDate={fromDate}
+        toDate={toDate}
+        onFeedback={setFeedback}
+      />
+
+      {/* Analytics Filter Bar */}
       <section
         aria-label="Analytics filters"
         className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3"
@@ -252,14 +260,6 @@ export default function AdminDashboardPage() {
         errorMessage={analyticsError}
         perfPage={perfPage}
         onPerfPageChange={setPerfPage}
-      />
-
-      <AdminManagementTabs
-        currentAdminId={user.id}
-        selectedEventId={selectedEventId}
-        fromDate={fromDate}
-        toDate={toDate}
-        onFeedback={setFeedback}
       />
     </main>
   );

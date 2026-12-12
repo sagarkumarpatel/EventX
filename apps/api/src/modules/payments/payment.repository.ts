@@ -1,5 +1,12 @@
 import crypto from 'node:crypto';
-import type { PaymentDto } from '@eventx/shared-types';
+import type {
+  OrganizerEventRevenueDto,
+  OrganizerPaymentRecordDto,
+  OrganizerRevenueOverviewDto,
+  PaginationMeta,
+  PaymentDto,
+  PaymentStatus,
+} from '@eventx/shared-types';
 import {
   BookingStatus as PrismaBookingStatus,
   PaymentStatus as PrismaPaymentStatus,
@@ -738,7 +745,11 @@ export class PaymentRepository {
         throw new ForbiddenError('You do not have permission to refund this payment');
       }
 
-      if (payment.status !== PrismaPaymentStatus.SUCCEEDED) {
+      if (
+        payment.status !== PrismaPaymentStatus.SUCCEEDED &&
+        payment.status !== PrismaPaymentStatus.REFUND_PENDING &&
+        payment.status !== PrismaPaymentStatus.REFUND_FAILED
+      ) {
         throw new ConflictError(`Cannot refund payment in status ${payment.status}`);
       }
 
@@ -791,6 +802,16 @@ export class PaymentRepository {
         throw new NotFoundError('Payment not found');
       }
 
+      if (payment.status === PrismaPaymentStatus.REFUNDED) {
+        const alreadyRefunded = await tx.payment.findUnique({
+          where: { id: payment.id },
+          include: paymentDetailInclude,
+        });
+        if (alreadyRefunded) {
+          return alreadyRefunded;
+        }
+      }
+
       const lockedBookings = await tx.$queryRaw<LockedBookingForPayment[]>`
         SELECT id, user_id, event_id, status, total_minor, currency, expires_at
         FROM bookings
@@ -801,7 +822,11 @@ export class PaymentRepository {
       const booking = lockedBookings[0];
       const now = new Date();
 
-      if (booking && booking.status === PrismaBookingStatus.CONFIRMED) {
+      if (
+        booking &&
+        (booking.status === PrismaBookingStatus.CONFIRMED ||
+          booking.status === PrismaBookingStatus.REFUND_PENDING)
+      ) {
         const bookedSeats = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id
           FROM event_seats
@@ -885,5 +910,386 @@ export class PaymentRepository {
 
       return updatedPayment;
     });
+  }
+
+  public async markRefundFailedAtomic(params: {
+    paymentId: string;
+    actorId: string | null;
+    reason: string;
+  }): Promise<void> {
+    const cleanReason = params.reason.slice(0, 500);
+    await this.prisma.$transaction(async (tx) => {
+      const lockedPayments = await tx.$queryRaw<LockedPaymentForSettlement[]>`
+        SELECT id, booking_id, user_id, status, amount_minor, currency, provider_payment_id
+        FROM payments
+        WHERE id = ${params.paymentId}::uuid
+        FOR UPDATE
+      `;
+      const payment = lockedPayments[0];
+      if (!payment || payment.status === PrismaPaymentStatus.REFUNDED) {
+        return;
+      }
+
+      const updated = await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: PrismaPaymentStatus.REFUND_FAILED,
+          failureReason: cleanReason,
+          failedAt: new Date(),
+        },
+        include: paymentDetailInclude,
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: params.actorId,
+          action: 'PAYMENT_REFUND_FAILED',
+          targetType: 'PAYMENT',
+          targetId: payment.id,
+          metadata: {
+            paymentId: payment.id,
+            bookingId: payment.booking_id,
+            reason: cleanReason,
+          },
+        },
+      });
+
+      await insertOutboxEventTx(tx, {
+        aggregateType: 'PAYMENT',
+        aggregateId: payment.id,
+        eventType: 'payment.refund_failed',
+        routingKey: 'payment.refund_failed',
+        payload: {
+          paymentId: payment.id,
+          bookingId: payment.booking_id,
+          userId: payment.user_id,
+          eventId: updated.booking.eventId,
+          amountMinor: payment.amount_minor,
+          currency: payment.currency,
+          reason: cleanReason,
+        },
+      });
+    });
+  }
+
+  private async assertOrganizerOwnsEvent(organizerId: string, eventId: string): Promise<void> {
+    const evt = await this.prisma.event.findUnique({
+      where: { id: eventId },
+      select: { organizerId: true },
+    });
+    if (!evt) {
+      throw new NotFoundError('Event not found');
+    }
+    if (evt.organizerId !== organizerId) {
+      throw new ForbiddenError('You do not have permission to access this event');
+    }
+  }
+
+  public async getOrganizerRevenueOverview(params: {
+    organizerId: string;
+    eventId?: string;
+    from?: Date;
+    to?: Date;
+  }): Promise<OrganizerRevenueOverviewDto> {
+    if (params.eventId) {
+      await this.assertOrganizerOwnsEvent(params.organizerId, params.eventId);
+    }
+
+    const eventWhere: Prisma.EventWhereInput = {
+      organizerId: params.organizerId,
+      archivedAt: null,
+      ...(params.eventId ? { id: params.eventId } : {}),
+    };
+
+    const paymentDateFilter =
+      params.from || params.to
+        ? {
+            createdAt: {
+              ...(params.from ? { gte: params.from } : {}),
+              ...(params.to ? { lte: params.to } : {}),
+            },
+          }
+        : {};
+
+    const [events, payments, confirmedBookingItems] = await Promise.all([
+      this.prisma.event.findMany({
+        where: eventWhere,
+        include: {
+          venue: { select: { name: true, city: true } },
+        },
+        orderBy: { startsAt: 'desc' },
+      }),
+      this.prisma.payment.findMany({
+        where: {
+          ...paymentDateFilter,
+          booking: {
+            event: eventWhere,
+          },
+        },
+        select: {
+          status: true,
+          amountMinor: true,
+          refundedMinor: true,
+          currency: true,
+          booking: {
+            select: {
+              eventId: true,
+            },
+          },
+        },
+      }),
+      this.prisma.bookingItem.findMany({
+        where: {
+          booking: {
+            ...paymentDateFilter,
+            event: eventWhere,
+            status: PrismaBookingStatus.CONFIRMED,
+            payments: {
+              some: {
+                status: PrismaPaymentStatus.SUCCEEDED,
+              },
+            },
+          },
+        },
+        select: {
+          booking: {
+            select: {
+              eventId: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    const ticketsByEvent = new Map<string, number>();
+    for (const item of confirmedBookingItems) {
+      const evtId = item.booking.eventId;
+      ticketsByEvent.set(evtId, (ticketsByEvent.get(evtId) ?? 0) + 1);
+    }
+
+    interface EventBucket {
+      successfulPaymentsCount: number;
+      grossRevenueMinor: number;
+      totalRefundedMinor: number;
+      refundPendingCount: number;
+      refundPendingMinor: number;
+      refundFailedCount: number;
+      refundFailedMinor: number;
+      currency: string;
+    }
+
+    const buckets = new Map<string, EventBucket>();
+    for (const p of payments) {
+      const evtId = p.booking.eventId;
+      const bucket: EventBucket = buckets.get(evtId) ?? {
+        successfulPaymentsCount: 0,
+        grossRevenueMinor: 0,
+        totalRefundedMinor: 0,
+        refundPendingCount: 0,
+        refundPendingMinor: 0,
+        refundFailedCount: 0,
+        refundFailedMinor: 0,
+        currency: p.currency,
+      };
+
+      if (p.status === PrismaPaymentStatus.SUCCEEDED) {
+        bucket.successfulPaymentsCount += 1;
+        bucket.grossRevenueMinor += p.amountMinor;
+      } else if (p.status === PrismaPaymentStatus.REFUNDED) {
+        bucket.successfulPaymentsCount += 1;
+        bucket.grossRevenueMinor += p.amountMinor;
+        bucket.totalRefundedMinor += p.refundedMinor > 0 ? p.refundedMinor : p.amountMinor;
+      } else if (p.status === PrismaPaymentStatus.REFUND_PENDING) {
+        bucket.successfulPaymentsCount += 1;
+        bucket.grossRevenueMinor += p.amountMinor;
+        bucket.refundPendingCount += 1;
+        bucket.refundPendingMinor += p.amountMinor;
+      } else if (p.status === PrismaPaymentStatus.REFUND_FAILED) {
+        bucket.successfulPaymentsCount += 1;
+        bucket.grossRevenueMinor += p.amountMinor;
+        bucket.refundFailedCount += 1;
+        bucket.refundFailedMinor += p.amountMinor;
+      }
+
+      buckets.set(evtId, bucket);
+    }
+
+    let totalRevenueMinor = 0;
+    let totalSuccessfulPayments = 0;
+    let totalTicketsSold = 0;
+    let totalRefundsMinor = 0;
+    let refundPendingCount = 0;
+    let refundPendingMinor = 0;
+    let refundFailedCount = 0;
+    let refundFailedMinor = 0;
+    let summaryCurrency = 'USD';
+
+    const eventBreakdown: OrganizerEventRevenueDto[] = events.map((evt) => {
+      const bucket = buckets.get(evt.id);
+      const ticketsSold = ticketsByEvent.get(evt.id) ?? 0;
+      const grossRevenueMinor = bucket?.grossRevenueMinor ?? 0;
+      const totalRefundedMinor = bucket?.totalRefundedMinor ?? 0;
+      const netRevenueMinor = Math.max(0, grossRevenueMinor - totalRefundedMinor);
+      const currency = bucket?.currency ?? 'USD';
+      if (bucket?.currency) {
+        summaryCurrency = bucket.currency;
+      }
+
+      totalRevenueMinor += grossRevenueMinor;
+      totalSuccessfulPayments += bucket?.successfulPaymentsCount ?? 0;
+      totalTicketsSold += ticketsSold;
+      totalRefundsMinor += totalRefundedMinor;
+      refundPendingCount += bucket?.refundPendingCount ?? 0;
+      refundPendingMinor += bucket?.refundPendingMinor ?? 0;
+      refundFailedCount += bucket?.refundFailedCount ?? 0;
+      refundFailedMinor += bucket?.refundFailedMinor ?? 0;
+
+      return {
+        eventId: evt.id,
+        title: evt.title,
+        category: evt.category,
+        status: evt.status,
+        startsAt: evt.startsAt.toISOString(),
+        endsAt: evt.endsAt.toISOString(),
+        venueName: evt.venue?.name ?? null,
+        venueCity: evt.venue?.city ?? null,
+        ticketsSold,
+        successfulPaymentsCount: bucket?.successfulPaymentsCount ?? 0,
+        grossRevenueMinor,
+        totalRefundedMinor,
+        netRevenueMinor,
+        refundPendingCount: bucket?.refundPendingCount ?? 0,
+        refundFailedCount: bucket?.refundFailedCount ?? 0,
+        currency,
+      };
+    });
+
+    return {
+      summary: {
+        totalRevenueMinor,
+        totalSuccessfulPayments,
+        totalTicketsSold,
+        totalRefundsMinor,
+        netRevenueMinor: Math.max(0, totalRevenueMinor - totalRefundsMinor),
+        refundPendingCount,
+        refundPendingMinor,
+        refundFailedCount,
+        refundFailedMinor,
+        currency: summaryCurrency,
+      },
+      events: eventBreakdown,
+    };
+  }
+
+  public async listOrganizerPaymentRecords(params: {
+    organizerId: string;
+    eventId?: string;
+    status?: PaymentStatus;
+    refundOnly?: boolean;
+    search?: string;
+    from?: Date;
+    to?: Date;
+    page: number;
+    limit: number;
+  }): Promise<{ records: OrganizerPaymentRecordDto[]; meta: PaginationMeta }> {
+    if (params.eventId) {
+      await this.assertOrganizerOwnsEvent(params.organizerId, params.eventId);
+    }
+
+    const search = params.search?.trim();
+    const where: Prisma.PaymentWhereInput = {
+      booking: {
+        event: {
+          organizerId: params.organizerId,
+          archivedAt: null,
+        },
+        ...(params.eventId ? { eventId: params.eventId } : {}),
+      },
+      ...(params.from || params.to
+        ? {
+            createdAt: {
+              ...(params.from ? { gte: params.from } : {}),
+              ...(params.to ? { lte: params.to } : {}),
+            },
+          }
+        : {}),
+      ...(params.status
+        ? { status: params.status as unknown as PrismaPaymentStatus }
+        : params.refundOnly
+          ? {
+              status: {
+                in: [
+                  PrismaPaymentStatus.REFUND_PENDING,
+                  PrismaPaymentStatus.REFUND_FAILED,
+                  PrismaPaymentStatus.REFUNDED,
+                ],
+              },
+            }
+          : {}),
+      ...(search
+        ? {
+            OR: [
+              { providerOrderId: { contains: search, mode: 'insensitive' } },
+              { providerPaymentId: { contains: search, mode: 'insensitive' } },
+              { providerRefundId: { contains: search, mode: 'insensitive' } },
+              { user: { email: { contains: search, mode: 'insensitive' } } },
+              { user: { fullName: { contains: search, mode: 'insensitive' } } },
+              { booking: { event: { title: { contains: search, mode: 'insensitive' } } } },
+            ],
+          }
+        : {}),
+    };
+
+    const skip = (params.page - 1) * params.limit;
+    const [rows, totalItems] = await Promise.all([
+      this.prisma.payment.findMany({
+        where,
+        include: {
+          user: { select: { email: true, fullName: true } },
+          booking: {
+            select: {
+              eventId: true,
+              event: { select: { title: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: params.limit,
+      }),
+      this.prisma.payment.count({ where }),
+    ]);
+
+    const records: OrganizerPaymentRecordDto[] = rows.map((row) => ({
+      id: row.id,
+      bookingId: row.bookingId,
+      eventId: row.booking.eventId,
+      eventTitle: row.booking.event.title,
+      customerName: row.user.fullName,
+      customerEmail: row.user.email,
+      amountMinor: row.amountMinor,
+      refundedMinor: row.refundedMinor,
+      currency: row.currency,
+      status: row.status as unknown as PaymentStatus,
+      provider: row.provider,
+      providerOrderId: row.providerOrderId,
+      providerPaymentId: row.providerPaymentId,
+      providerRefundId: row.providerRefundId,
+      refundReason: row.refundReason,
+      failureReason: row.failureReason,
+      succeededAt: row.succeededAt ? row.succeededAt.toISOString() : null,
+      refundedAt: row.refundedAt ? row.refundedAt.toISOString() : null,
+      createdAt: row.createdAt.toISOString(),
+    }));
+
+    return {
+      records,
+      meta: {
+        page: params.page,
+        limit: params.limit,
+        totalItems,
+        totalPages: Math.max(1, Math.ceil(totalItems / params.limit)),
+      },
+    };
   }
 }

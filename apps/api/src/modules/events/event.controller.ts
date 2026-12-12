@@ -3,6 +3,7 @@ import { UnauthorizedError } from '../../shared/errors';
 import { sendSuccess } from '../../shared/response';
 import { publishPricingOptionsSchema } from '../inventory/inventory.schema';
 import {
+  createEventCancellationRequestSchema,
   createEventSchema,
   eventIdOrSlugParamSchema,
   eventIdParamSchema,
@@ -129,6 +130,24 @@ export class EventController {
       const { id } = eventIdParamSchema.parse(req.params);
       const event = await this.eventService.cancelEvent(req.user, id);
       sendSuccess(res, event, 200);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public requestCancellation = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+      const { id } = eventIdParamSchema.parse(req.params);
+      const input = createEventCancellationRequestSchema.parse(req.body);
+      const created = await this.eventService.requestCancellation(req.user, id, input.reason);
+      sendSuccess(res, created, 201);
     } catch (error) {
       next(error);
     }

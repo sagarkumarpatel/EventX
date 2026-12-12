@@ -1,6 +1,8 @@
 'use client';
 
+import { UserRole } from '@eventx/shared-types';
 import { zodResolver } from '@hookform/resolvers/zod';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -102,6 +104,28 @@ export default function ProfilePage() {
           </div>
         </dl>
       </section>
+
+      {user.role === UserRole.CUSTOMER && (
+        <section className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">
+                Want to Host Events on EventX?
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Apply for Organizer verification with your company details to create venues, set
+                seating layouts, and sell tickets.
+              </p>
+            </div>
+            <Link
+              href="/become-organizer"
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700"
+            >
+              Become an Organizer
+            </Link>
+          </div>
+        </section>
+      )}
 
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Display Name</h2>

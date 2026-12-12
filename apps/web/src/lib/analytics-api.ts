@@ -23,7 +23,7 @@ export async function fetchAnalyticsOverview(
   query: AnalyticsFilterQueryDto = {},
 ): Promise<AnalyticsOverviewDto> {
   const qs = buildAnalyticsQueryString(query);
-  const res = await apiFetch<AnalyticsOverviewDto>(`/analytics/overview${qs}`);
+  const res = await apiFetch<AnalyticsOverviewDto>(`/admin/reports/overview${qs}`);
   return res.data;
 }
 
@@ -31,7 +31,7 @@ export async function fetchAnalyticsTrends(
   query: AnalyticsFilterQueryDto = {},
 ): Promise<BookingTrendsResponseDto> {
   const qs = buildAnalyticsQueryString(query);
-  const res = await apiFetch<BookingTrendsResponseDto>(`/analytics/trends${qs}`);
+  const res = await apiFetch<BookingTrendsResponseDto>(`/admin/reports/trends${qs}`);
   return res.data;
 }
 
@@ -39,6 +39,6 @@ export async function fetchEventPerformance(
   query: EventPerformanceQueryDto = {},
 ): Promise<{ performance: EventPerformanceResponseDto; meta?: PaginationMeta }> {
   const qs = buildAnalyticsQueryString(query);
-  const res = await apiFetch<EventPerformanceResponseDto>(`/analytics/events${qs}`);
+  const res = await apiFetch<EventPerformanceResponseDto>(`/admin/reports/events${qs}`);
   return { performance: res.data, meta: res.meta };
 }

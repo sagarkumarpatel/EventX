@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import {
   PaymentStatus,
   UserRole,
+  type OrganizerPaymentRecordDto,
+  type OrganizerRevenueOverviewDto,
   type PaginationMeta,
   type PaymentDto,
   type WebhookProcessingResultDto,
@@ -19,6 +21,8 @@ import type { PaymentRepository } from './payment.repository';
 import type {
   CreatePaymentOrderInput,
   ListPaymentsQuery,
+  OrganizerPaymentRecordsQuery,
+  OrganizerRevenueOverviewQuery,
   SandboxCompletePaymentInput,
 } from './payment.schema';
 import {
@@ -284,6 +288,54 @@ export class PaymentService {
     };
   }
 
+  public async verifyPendingPaymentBeforeExpiry(payment: {
+    id: string;
+    providerOrderId: string;
+    providerPaymentId: string | null;
+    amountMinor: number;
+    currency: string;
+  }): Promise<'SUCCEEDED' | 'FAILED' | 'PENDING'> {
+    try {
+      const providerResult = await this.provider.verifyPaymentWithProvider(
+        payment.providerOrderId,
+        payment.providerPaymentId,
+      );
+
+      if (providerResult.status === 'SUCCEEDED') {
+        await this.applyVerifiedEvent({
+          providerEventId: `verify:${payment.providerOrderId}`,
+          eventType: 'payment.succeeded',
+          providerOrderId: payment.providerOrderId,
+          providerPaymentId: providerResult.providerPaymentId,
+          amountMinor: payment.amountMinor,
+          currency: payment.currency,
+          rawPayload: {
+            source: 'expiry_sweep_verify',
+            providerOrderId: payment.providerOrderId,
+            providerPaymentId: providerResult.providerPaymentId,
+          },
+        });
+        return 'SUCCEEDED';
+      }
+
+      if (providerResult.status === 'FAILED') {
+        await this.paymentRepo.markPaymentFailedFromVerification(
+          payment.id,
+          providerResult.failureReason,
+        );
+        return 'FAILED';
+      }
+
+      return 'PENDING';
+    } catch (err) {
+      this.logger?.warn(
+        { err, paymentId: payment.id },
+        'Gateway verification failed during expiry sweep; keeping booking in PENDING_PAYMENT',
+      );
+      return 'PENDING';
+    }
+  }
+
   public async refundPayment(
     actor: AuthenticatedUser,
     paymentId: string,
@@ -316,6 +368,50 @@ export class PaymentService {
 
     await this.clearHoldFromRedis(prepared.bookingId);
     return toPaymentDto(updated);
+  }
+
+  public async processEventCancellationRefund(params: {
+    paymentId: string;
+    bookingId: string;
+    providerPaymentId: string;
+    amountMinor: number;
+    currency: string;
+    actorId: string | null;
+    reason?: string;
+  }): Promise<'REFUNDED' | 'FAILED'> {
+    const refundReason = params.reason ?? 'Event cancelled by organizer';
+    try {
+      const refundResult = await this.provider.refundPayment({
+        providerPaymentId: params.providerPaymentId,
+        amountMinor: params.amountMinor,
+        currency: params.currency,
+        reason: refundReason,
+        idempotencyKey: `event-cancel-refund:${params.paymentId}`,
+      });
+
+      await this.paymentRepo.finalizeRefundAtomic({
+        paymentId: params.paymentId,
+        actorId: params.actorId,
+        action: 'PAYMENT_REFUNDED',
+        refundedMinor: refundResult.refundedMinor,
+        providerRefundId: refundResult.providerRefundId,
+        reason: refundReason,
+      });
+
+      return 'REFUNDED';
+    } catch (err) {
+      const errMessage = err instanceof Error ? err.message : 'Refund gateway call failed';
+      this.logger?.warn(
+        { err, paymentId: params.paymentId, bookingId: params.bookingId },
+        'Refund initiation failed; marking payment as REFUND_FAILED for safe retry',
+      );
+      await this.paymentRepo.markRefundFailedAtomic({
+        paymentId: params.paymentId,
+        actorId: params.actorId,
+        reason: errMessage,
+      });
+      return 'FAILED';
+    }
   }
 
   public async simulateSandboxCompletion(
@@ -359,5 +455,42 @@ export class PaymentService {
     const rawBuffer = Buffer.from(rawJson, 'utf8');
     const signature = signer.signWebhookPayload(rawBuffer);
     return this.handleWebhook(rawBuffer, signature);
+  }
+
+  public async getOrganizerRevenueOverview(
+    actor: AuthenticatedUser,
+    query: OrganizerRevenueOverviewQuery,
+  ): Promise<OrganizerRevenueOverviewDto> {
+    if (actor.role !== UserRole.ORGANIZER) {
+      throw new ForbiddenError('Only organizers can access organizer revenue overview');
+    }
+
+    return this.paymentRepo.getOrganizerRevenueOverview({
+      organizerId: actor.id,
+      eventId: query.eventId,
+      from: query.from ? new Date(query.from) : undefined,
+      to: query.to ? new Date(query.to) : undefined,
+    });
+  }
+
+  public async listOrganizerPaymentRecords(
+    actor: AuthenticatedUser,
+    query: OrganizerPaymentRecordsQuery,
+  ): Promise<{ records: OrganizerPaymentRecordDto[]; meta: PaginationMeta }> {
+    if (actor.role !== UserRole.ORGANIZER) {
+      throw new ForbiddenError('Only organizers can access organizer payment records');
+    }
+
+    return this.paymentRepo.listOrganizerPaymentRecords({
+      organizerId: actor.id,
+      eventId: query.eventId,
+      status: query.status,
+      refundOnly: query.refundOnly === 'true',
+      search: query.search,
+      from: query.from ? new Date(query.from) : undefined,
+      to: query.to ? new Date(query.to) : undefined,
+      page: query.page,
+      limit: query.limit,
+    });
   }
 }

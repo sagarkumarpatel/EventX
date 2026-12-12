@@ -4,6 +4,8 @@ import { sendSuccess } from '../../shared/response';
 import {
   createPaymentOrderSchema,
   listPaymentsQuerySchema,
+  organizerPaymentRecordsQuerySchema,
+  organizerRevenueOverviewQuerySchema,
   paymentIdParamSchema,
   paymentIdempotencyKeySchema,
   refundPaymentSchema,
@@ -125,6 +127,42 @@ export class PaymentController {
       const input = sandboxCompletePaymentSchema.parse(req.body);
       const result = await this.paymentService.simulateSandboxCompletion(req.user, id, input);
       sendSuccess(res, result, 200);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public getOrganizerRevenueOverview = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+
+      const query = organizerRevenueOverviewQuerySchema.parse(req.query);
+      const result = await this.paymentService.getOrganizerRevenueOverview(req.user, query);
+      sendSuccess(res, result, 200);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public listOrganizerPaymentRecords = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+
+      const query = organizerPaymentRecordsQuerySchema.parse(req.query);
+      const result = await this.paymentService.listOrganizerPaymentRecords(req.user, query);
+      sendSuccess(res, result.records, 200, result.meta);
     } catch (error) {
       next(error);
     }

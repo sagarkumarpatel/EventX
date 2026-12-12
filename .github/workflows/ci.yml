@@ -39,6 +39,9 @@ jobs:
       - name: Generate Prisma Client
         run: pnpm db:generate
 
+      - name: Build shared-types package
+        run: pnpm --filter @eventx/shared-types build
+
       - name: TypeScript typecheck
         run: pnpm typecheck
 
@@ -129,6 +132,9 @@ jobs:
 
       - name: Generate Prisma Client
         run: pnpm db:generate
+
+      - name: Build shared-types package
+        run: pnpm --filter @eventx/shared-types build
 
       - name: Apply Prisma migrations
         run: pnpm db:migrate:deploy
